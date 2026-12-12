@@ -102,6 +102,48 @@ function facadeTextures(seed) {
   return { map, emissive };
 }
 
+const MURALS = {
+  "3,3,-17,17": { src: "img/kirk.jpg", name: "Kirk", side: 1, w: 14, d: 14, h: 14 },
+  "3,3,17,17": { src: "img/epstein.jpg", name: "Epstein", side: -1, w: 14, d: 14, h: 14 },
+  "3,3,-17,-17": { src: "img/hitler.jpg", name: "Hitler", side: 0, w: 16, d: 12, h: 14, shift: 9, px: 2 },
+  "3,3,17,-17": { src: "img/indigenous.jpg", name: "Indigenous people", side: 0, w: 16, d: 12, h: 14, shift: -9, px: -2 },
+};
+
+function muralMaterial(src, name) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0x2a241c, emissive: 0xffffff, emissiveIntensity: 0.72 });
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 768;
+    const g = c.getContext("2d");
+    g.fillStyle = "#1a1612";
+    g.fillRect(0, 0, 512, 768);
+    const dw = 512;
+    const dh = 688;
+    const scale = Math.max(dw / img.width, dh / img.height);
+    const sw = dw / scale;
+    const sh = dh / scale;
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, dw, dh);
+    g.fillStyle = "rgba(12,10,8,0.88)";
+    g.fillRect(0, 688, 512, 80);
+    g.font = name.length > 12 ? "600 34px Georgia, serif" : "600 46px Georgia, serif";
+    g.fillStyle = "#f3ead8";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(name, 256, 728);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    mat.map = tex;
+    mat.emissiveMap = tex;
+    mat.color.set(0xffffff);
+    mat.needsUpdate = true;
+  };
+  img.src = src;
+  return mat;
+}
+
 function labelSprite(text, color = "#f3ead8") {
   const tex = canvasTex(512, 96, (g, w, h) => {
     g.font = "600 44px Georgia, serif";
@@ -270,6 +312,7 @@ export function buildWorld(scene) {
       const lots = [[-17, -17], [17, -17], [-17, 17], [17, 17]];
       lots.forEach(([lx, lz], li) => {
         if (kind === "klavern" && lz > 0) return;
+        const mural = MURALS[`${i},${j},${lx},${lz}`];
         let w = 30, d = 30;
         let hgt = 8 + r() * 16;
         const centerness = 1 - Math.hypot(c.x, c.z) / (HALF * 1.2);
@@ -278,7 +321,7 @@ export function buildWorld(scene) {
         if (kind === "klavern" && lx < 0) { w = 64; hgt = 11; }
         if (kind === "klavern" && lx > 0) return;
         if (kind === "radio" && lx < 0 && lz < 0) hgt = 14;
-        const x = kind === "klavern" ? c.x : c.x + lx;
+        let x = kind === "klavern" ? c.x : c.x + lx;
         const z = c.z + lz;
         let style = "block";
         const forced = (kind === "barber" && lz < 0 && lx < 0) || (kind === "klavern" && lx < 0) || (kind === "radio" && lx < 0 && lz < 0);
@@ -292,6 +335,7 @@ export function buildWorld(scene) {
         if (style === "house") { w = 15 + r() * 6; d = 13 + r() * 4; hgt = 6 + r() * 2.2; }
         if (style === "cafe") { w = 18; d = 13; hgt = 6.5; }
         if (style === "store") { w = 20 + r() * 8; d = 15; hgt = 8 + r() * 3; }
+        if (mural) { style = "office"; w = mural.w; d = mural.d; hgt = mural.h; x += mural.shift || 0; }
         const palette = { house: [0xc4b49a, 0x9aafb0, 0xb7c4a1, 0xd2c3a4, 0xa67b62], store: [0xc17a62, 0x8e6a52, 0xb9a48a], cafe: [0xd2b48c, 0xc4a070], office: [0x8e97a3, 0xa7b0b8, 0x6f7c8a], block: tints };
         const tint = kind === "klavern" ? 0x5a4a3e : palette[style][Math.floor(r() * palette[style].length)];
         const f = facades[Math.floor(r() * facades.length)];
@@ -310,6 +354,16 @@ export function buildWorld(scene) {
         b.castShadow = true;
         b.receiveShadow = true;
         scene.add(b);
+        if (mural) {
+          const poster = new THREE.Mesh(new THREE.PlaneGeometry(mural.side === 0 ? 8 : 7.4, 10.4), muralMaterial(mural.src, mural.name));
+          if (mural.side === 0) {
+            poster.position.set(x + (mural.px || 0), 5.6, z + d / 2 + 0.16);
+          } else {
+            poster.position.set(x + mural.side * (w / 2 + 0.16), 5.2, z + 2.4);
+            poster.rotation.y = mural.side === 1 ? Math.PI / 2 : -Math.PI / 2;
+          }
+          scene.add(poster);
+        }
         addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
         if (style === "house") {
           const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.62, 2.5, 4), new THREE.MeshLambertMaterial({ color: r() < 0.5 ? 0x6e4034 : 0x3e4c58 }));
