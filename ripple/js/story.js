@@ -40,6 +40,7 @@ export const nodes = {
       ["ruth", "That'll be the rail yards. Listen, I've only got you for a minute."],
       ["ruth", "Your name's John Perkins. You sell farm insurance out of Macon and you don't think much about anything."],
       ["ruth", "The Klan's signing men up again. Black soldiers are coming home and going down to the courthouse to register, and some people in this town can't stand it."],
+      ["ruth", "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned."],
       ["ruth", "Get inside. Find out what they're planning, write it down, and get it to people who'll do something with it."],
       ["ruth", "And don't get caught. If they figure you out I have to pull you, and whatever you didn't finish stays that way."],
       ["perkins", "Where do I start?"],
@@ -235,15 +236,35 @@ export const nodes = {
       ["earl", "Thomas Reid! Come on out here!"],
       ["reid", "Get off my land."],
       ["earl", "Get him."],
-      ["!", "They drag him off the porch and hold him down in the yard. Earl takes off his belt.", "strap"],
-      ["~", "The kids are at the window.", "window"],
-      ["~", "Nobody's looking at you.", "perkins"],
+      ["!", "Two of them drag Thomas Reid off the porch and down to the fire.", "drag"],
+      ["earl", "He wanted the courthouse. He can have the fire.", "drag"],
     ],
     choices: [
-      { label: "Get in there", say: "Get off him!", do: (s) => { s.set("intervened"); s.give("witness"); s.add(-50); }, then: "fight" },
-      { label: "Lean on the horn and yell for the sheriff", say: "SHERIFF! SHERIFF'S COMING!", do: (s) => { s.set("horn"); s.give("witness"); s.add(-25); }, go: "k_after_ride" },
-      { label: "Stay by the car", after: [["~", "You stay by the car. You count the blows. You read the plates."]], do: (s) => { s.set("stayed"); s.give("witness"); }, go: "k_after_ride" },
+      { label: "Save the black guy", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
+      { label: "Let him burn", do: (s) => { s.set("burned"); s.give("witness"); }, go: "k_burned" },
     ],
+  },
+
+  k_saved: {
+    set: "ride",
+    lines: [
+      ["!", "You get between them and the fire and pull Reid clear. His shirt is scorched. He is alive.", "save"],
+      ["earl", "Perkins. You just ended yourself."],
+      ["~", "He gets Mae and the kids into the trees. The men in the hoods let him go. They will not let you go."],
+      ["ruth", "Get to the car. I'm bringing you home."],
+    ],
+    choices: [{ do: (s) => s.add(-20), finish: true }],
+  },
+
+  k_burned: {
+    set: "ride",
+    lines: [
+      ["!", "They throw Thomas Reid onto the burning cross.", "pyre"],
+      ["~", "Mae is screaming from the porch. The kids are at the window.", "window"],
+      ["~", "You stay by the car.", "perkins"],
+      ["ruth", "John. Get out of there."],
+    ],
+    choices: [{ do: (s) => s.add(10), finish: true }],
   },
 
   k_fight_won: {
@@ -292,7 +313,7 @@ export const nodes = {
         ["ruth", "Then write it down while you still remember it."],
       ];
     },
-    choices: [{ then: "leaks" }],
+    choices: [{ finish: true }],
   },
 
   k_friday_warned: {
@@ -311,7 +332,7 @@ export const nodes = {
       ["cyclops", "Somebody in this room told him."],
       ["~", "He looks down the rows, one face at a time."],
     ],
-    choices: [{ then: "leaks" }],
+    choices: [{ finish: true }],
   },
 
   k_friday_away: {
@@ -323,7 +344,7 @@ export const nodes = {
       ...(s.has("calledPolice") ? [["earl", "And Hollis didn't even bother taking his badge off."]] : []),
       ["~", "Eleven names came off the voter rolls the next week."],
     ],
-    choices: [{ then: "leaks" }],
+    choices: [{ finish: true }],
   },
 
   leak_superman: {
@@ -381,11 +402,17 @@ export const nodes = {
 
 export function buildEnding(s, exposed) {
   const leaks = ["leakSuperman", "leakPearson", "leakDuke"].filter((f) => s.has(f)).length;
-  const helped = s.has("warned") || s.has("intervened") || s.has("horn");
+  const helped = s.has("warned") || s.has("intervened") || s.has("horn") || s.has("saved");
   let title, verdict;
   if (exposed) {
     title = "Burned";
     verdict = "They figured out who it was. Ruth got you out with about ten minutes to spare.";
+  } else if (s.has("burned")) {
+    title = "The Fire";
+    verdict = "They threw him on it. You watched.";
+  } else if (s.has("saved") && leaks === 0) {
+    title = "He Lived";
+    verdict = "You pulled Thomas Reid off the fire. What you saw stayed with you.";
   } else if (leaks === 0) {
     title = "Silent Witness";
     verdict = "You saw all of it and didn't tell anybody.";
@@ -397,7 +424,9 @@ export function buildEnding(s, exposed) {
     verdict = "Some of it got out. Some of it didn't.";
   }
   const yours = [];
-  if (s.has("defended")) yours.push("Twenty of Reid's neighbors stood on his fence with shotguns. The cars turned around.");
+  if (s.has("burned")) yours.push("You let them throw Thomas Reid onto the fire. He died there, in front of his family.");
+  else if (s.has("saved")) yours.push("You pulled Thomas Reid off the bonfire. He got Mae and the kids into the trees.");
+  else if (s.has("defended")) yours.push("Twenty of Reid's neighbors stood on his fence with shotguns. The cars turned around.");
   else if (s.has("warned")) yours.push("The Reids slept at a cousin's in town. They lost their windows.");
   else if (s.has("intervened")) yours.push("You got between Thomas Reid and the belt. He got away.");
   else if (s.has("horn")) yours.push("Your fake alarm broke it up early. Reid lived, with a broken arm.");

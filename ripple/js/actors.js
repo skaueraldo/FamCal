@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, groundHeight, blockCenter, lineOfSight, HALF, LM } from "./world.js";
+import { resolveCircle, groundHeight, blockCenter, lineOfSight, HALF, LM, redLight } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -171,12 +171,70 @@ export function makeRobed(color = 0xe9e4d8) {
 
 export const CAR_COLORS = [0x15161a, 0x4a1c1c, 0x1f3a2c, 0x1c2a4a, 0xcfc3a0, 0x5c5f63, 0x6a4a2a];
 
-export function makeCarMesh(color) {
-  const g = new THREE.Group();
-  const paint = new THREE.MeshPhongMaterial({ color, shininess: 60 });
-  const chrome = new THREE.MeshPhongMaterial({ color: 0xbfc4c8, shininess: 100 });
-  const glass = new THREE.MeshPhongMaterial({ color: 0x1a2430, shininess: 90 });
+function addWheels(g, spots, radius, width) {
   const black = lam(0x0d0d0f);
+  const wheels = [];
+  for (const [x, z, front] of spots) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 12), black);
+    w.rotation.z = Math.PI / 2;
+    const holder = new THREE.Group();
+    holder.position.set(x, radius, z);
+    holder.add(w);
+    g.add(holder);
+    wheels.push({ holder, w, front });
+  }
+  g.userData.wheels = wheels;
+}
+
+export function makeCarMesh(color, type = "sedan") {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshPhongMaterial({ color, shininess: type === "supercar" ? 90 : 50 });
+  const chrome = new THREE.MeshPhongMaterial({ color: 0xbfc4c8, shininess: 100 });
+  const glass = new THREE.MeshPhongMaterial({ color: 0x243040, shininess: 90 });
+  const black = lam(0x0d0d0f);
+  if (type === "van") {
+    const body = box(2.05, 1.7, 4.8, paint);
+    body.position.set(0, 1.35, 0);
+    const win = box(1.9, 0.45, 1.3, glass);
+    win.position.set(0, 1.85, 1.5);
+    g.add(body, win);
+    addWheels(g, [[-0.95, 1.5, true], [0.95, 1.5, true], [-0.95, -1.5, false], [0.95, -1.5, false]], 0.42, 0.28);
+    return g;
+  }
+  if (type === "pickup") {
+    const cab = box(1.9, 0.7, 2.1, paint);
+    cab.position.set(0, 1.15, 1.15);
+    const bed = box(1.85, 0.45, 2.3, paint);
+    bed.position.set(0, 0.95, -1.15);
+    const glassCab = box(1.7, 0.4, 1.2, glass);
+    glassCab.position.set(0, 1.45, 1.05);
+    g.add(cab, bed, glassCab);
+    addWheels(g, [[-0.95, 1.45, true], [0.95, 1.45, true], [-0.95, -1.4, false], [0.95, -1.4, false]], 0.46, 0.3);
+    return g;
+  }
+  if (type === "supercar") {
+    const body = box(2.05, 0.38, 4.6, paint);
+    body.position.set(0, 0.52, 0);
+    const cabin = box(1.7, 0.32, 1.5, glass);
+    cabin.position.set(0, 0.82, -0.2);
+    g.add(body, cabin);
+    addWheels(g, [[-0.95, 1.4, true], [0.95, 1.4, true], [-0.95, -1.4, false], [0.95, -1.4, false]], 0.36, 0.32);
+    return g;
+  }
+  if (type === "tractor") {
+    const body = box(1.3, 0.7, 2.2, paint);
+    body.position.set(0, 1.05, 0.2);
+    const hood = box(0.9, 0.45, 1.1, lam(0x2a2c30));
+    hood.position.set(0, 1.15, 1.15);
+    const stack = box(0.12, 0.7, 0.12, lam(0x222));
+    stack.position.set(0.3, 1.7, 0.7);
+    g.add(body, hood, stack);
+    addWheels(g, [[-0.7, 1.05, true], [0.7, 1.05, true]], 0.38, 0.22);
+    const small = g.userData.wheels;
+    addWheels(g, [[-0.85, -0.7, false], [0.85, -0.7, false]], 0.72, 0.34);
+    g.userData.wheels = small.concat(g.userData.wheels);
+    return g;
+  }
   const body = box(1.9, 0.55, 4.7, paint);
   body.position.y = 0.78;
   const hood = box(1.3, 0.25, 1.7, paint);
@@ -233,8 +291,9 @@ function offroad(x, z) {
 }
 
 export class Car {
-  constructor(scene, color, x, z, heading = 0) {
-    this.mesh = makeCarMesh(color);
+  constructor(scene, color, x, z, heading = 0, type = "sedan") {
+    this.type = type;
+    this.mesh = makeCarMesh(color, type);
     this.pos = new THREE.Vector3(x, 0, z);
     this.heading = heading;
     this.speed = 0;
@@ -380,6 +439,7 @@ export class Traffic {
       const side = Math.abs(dx * f.z - dz * f.x);
       if (ahead > 0 && ahead < 9 && side < 2.6) { clear = false; break; }
     }
+    if (redLight(car.pos.x, car.pos.z, car.heading)) clear = false;
     const target = clear ? 9 : 0;
     this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), (clear ? 4 : 18) * dt);
     this.t += this.speed * dt;

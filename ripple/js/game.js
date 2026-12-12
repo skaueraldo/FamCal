@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, N, WORLD } from "./world.js";
+import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, N, WORLD, HALF, tickSignals } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle } from "./actors.js";
 import { ITEMS, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -14,7 +14,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = !capture;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -88,20 +88,25 @@ scene.add(player.model.root);
 const cars = [];
 const traffic = [];
 const peds = [];
-const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2);
+const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2, "sedan");
 cars.push(myCar);
-for (let k = 0; k < 10; k++) {
+const cityType = () => { const n = rand(); return n < 0.58 ? "sedan" : n < 0.78 ? "pickup" : n < 0.92 ? "van" : "sedan"; };
+for (let k = 0; k < 16; k++) {
   const i = Math.floor(rand() * N), j = Math.floor(rand() * N);
-  const car = new Car(scene, CAR_COLORS[k % CAR_COLORS.length], 0, 0);
+  const car = new Car(scene, CAR_COLORS[k % CAR_COLORS.length], 0, 0, 0, cityType());
   cars.push(car);
   traffic.push(new Traffic(car, i, j, rand));
 }
-for (let k = 0; k < 6; k++) {
+for (let k = 0; k < 8; k++) {
   const b = blockCenter(Math.floor(rand() * N), Math.floor(rand() * N));
   const side = rand() < 0.5 ? 1 : -1;
-  cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2));
+  cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2, cityType()));
 }
-for (let k = 0; k < 34; k++) peds.push(new Ped(scene, Math.floor(rand() * N), Math.floor(rand() * N), rand));
+cars.push(new Car(scene, 0x8a3030, HALF - 30, -HALF + 18, Math.PI / 2, "supercar"));
+cars.push(new Car(scene, 0xd9d3c4, -HALF + 24, HALF - 40, 0, "supercar"));
+cars.push(new Car(scene, 0x3e6a34, 16, HALF + 90, 0, "tractor"));
+cars.push(new Car(scene, 0xc4a24a, HALF + 140, 8, Math.PI / 2, "tractor"));
+for (let k = 0; k < 58; k++) peds.push(new Ped(scene, Math.floor(rand() * N), Math.floor(rand() * N), rand));
 const fleeing = [];
 
 // portal
@@ -196,17 +201,20 @@ function toggleSound() {
 }
 
 // ---------- cutscenes ----------
+let endingNow = false;
 const cinema = createCinema({
   scene, camera, ui, audio, keys, player,
   get S() { return S; },
   onThen: (id) => setStage(id),
   onExposed: () => finish(true),
+  markEnding: () => { endingNow = true; },
+  onFinish: () => finish(false),
   onEnd: () => {
     restoreFov(camera);
     player.model.root.visible = !player.car;
     camYaw = player.car ? player.car.heading : player.heading;
     camPitch = 0.28;
-    if (!ended) {
+    if (!ended && !endingNow) {
       paused = false;
       lockPointer();
     }
@@ -254,7 +262,7 @@ function setStage(id) {
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
-  ui.setMission(stage.title, stage.objective);
+  ui.setMission(id === "free" ? stage.title : "Infiltrate the KKK", stage.objective);
   audio.sfx("item");
 }
 const dist2 = (p) => {
@@ -272,7 +280,7 @@ function teleport(x, z, heading = 0) {
 const stages = {
   recruit: () => ({
     title: "The Recruiter",
-    objective: ["Find Coy Barnett at the *Dixie Barber Shop*.", "Your car is the green Ford at the curb. *E* to get in."],
+    objective: ["Get inside without raising suspicion.", "Find Coy Barnett at the *Dixie Barber Shop*.", "Your car is the green Ford at the curb. *E* to get in."],
     markers: [{ pos: LM.barber, r: 4, onEnter: () => openDialogue("k_recruit") }],
   }),
 
@@ -815,6 +823,7 @@ function updateWorld(dt) {
     f.userData.flames.forEach((m, i) => m.scale.set(1 + Math.sin(tm * 13 + i) * 0.15, 1 + Math.sin(tm * 17 + i * 2) * 0.25, 1));
     f.userData.light.intensity = 110 + Math.sin(tm * 21) * 25 + Math.random() * 20;
   }
+  tickSignals(gameTime);
   ring.rotation.z += dt * 0.8;
   disc.material.opacity = 0.25 + Math.sin(tm * 3) * 0.1;
   const pole = scene.userData.barberPole;
@@ -840,7 +849,7 @@ const filmMat = new THREE.ShaderMaterial({
     void main(){
       float g = hash(v * vec2(960.0, 540.0) + fract(t * 0.37) * 97.0);
       float edge = smoothstep(0.55, 1.25, length((v - 0.5) * vec2(1.2, 1.0)));
-      gl_FragColor = vec4(0.0, 0.0, 0.0, edge * 0.5 + g * 0.045);
+      gl_FragColor = vec4(0.0, 0.0, 0.0, edge * 0.28 + g * 0.03);
     }`,
 });
 filmScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), filmMat));
@@ -891,9 +900,9 @@ function startScreen() {
       h("h1", {}, "Ripple"),
       h("div", { class: "tag" }, "You can't stop all of it. You can stop some of it."),
       h("div", { class: "mission-card" },
-        h("b", {}, "Under the Hood"),
-        h("span", { style: "color:var(--dim);font-size:15px;line-height:1.55;display:block" }, "You're John Perkins, an insurance man nobody looks at twice. The Klan is recruiting, and you're going to join. What you do with what you see is up to you.")),
-      h("div", { class: "note" }, "This story has racist violence in it: a cross burning, a man beaten in front of his family. Slurs are left out. Built on real events, with some people and details made up."),
+        h("b", {}, "Infiltrate the KKK"),
+        h("span", { style: "color:var(--dim);font-size:15px;line-height:1.55;display:block" }, "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned. You're John Perkins, an insurance man nobody looks at twice.")),
+      h("div", { class: "note" }, "This story has racist violence in it: a cross burning, and a man thrown on the fire if you don't stop it. Slurs are left out. Built on real events, with some people and details made up."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
 }

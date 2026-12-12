@@ -86,6 +86,11 @@ export function createCinema(ctx) {
     if (c.after) tail.push(...c.after);
     steps = tail.map((l) => ({ type: "line", l }));
     if (tail.length) steps.push({ type: "wait", t: 0.6 });
+    if (c.finish) {
+      steps.push({ type: "fade", to: 1, dur: 0.55 });
+      steps.push({ type: "call", fn: () => { ctx.markEnding?.(); end(); ctx.onFinish?.(); } });
+      return;
+    }
     if (c.go) steps.push({ type: "call", fn: () => queueNode(c.go) });
     else {
       steps.push({ type: "fade", to: 1, dur: 0.5 });
