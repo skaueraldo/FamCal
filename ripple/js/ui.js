@@ -1,0 +1,219 @@
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+export function fmt(str) {
+  const out = [];
+  str.split(/(\*[^*]+\*)/g).forEach((part) => {
+    if (!part) return;
+    if (part.startsWith("*") && part.endsWith("*")) out.push(h("em", {}, part.slice(1, -1)));
+    else out.push(document.createTextNode(part));
+  });
+  return out;
+}
+
+const $ = {};
+
+export function init(root) {
+  $.missionTitle = h("div", { class: "m-title" });
+  $.objective = h("div", { class: "m-obj" });
+  $.timer = h("div", { class: "m-timer hidden" });
+  $.mission = h("div", { id: "mission", class: "hidden" }, $.missionTitle, $.objective, $.timer);
+
+  $.coverBar = h("i");
+  $.coverVal = h("span", { class: "val" });
+  $.cover = h("div", { class: "stat" }, h("span", { class: "lbl" }, "Cover"), h("div", { class: "bar" }, $.coverBar), $.coverVal);
+  $.healthBar = h("i");
+  $.health = h("div", { class: "stat hidden health" }, h("span", { class: "lbl" }, "Health"), h("div", { class: "bar" }, $.healthBar));
+  $.evidence = h("div", { class: "stat ev" }, "");
+  $.stats = h("div", { id: "stats" }, $.cover, $.health, $.evidence);
+
+  $.minimap = h("canvas", { id: "minimap", width: 200, height: 200 });
+  $.speed = h("div", { id: "speed", class: "hidden" });
+  $.prompt = h("div", { id: "prompt", class: "hidden" });
+  $.detect = h("div", { id: "detect", class: "hidden" }, h("span", {}, "SUSPICION"), h("div", { class: "bar" }, h("i")));
+  $.progress = h("div", { id: "progress", class: "hidden" }, h("div", { class: "bar" }, h("i")));
+  $.toasts = h("div", { id: "toasts" });
+  $.overlay = h("div", { id: "overlay", class: "hidden" });
+  $.hud = h("div", { id: "hud" }, $.mission, $.stats, $.minimap, $.speed, $.prompt, $.detect, $.progress);
+  $.barTop = h("div", { class: "bar-top" });
+  $.barBot = h("div", { class: "bar-bot" });
+  $.where = h("div", { id: "where" });
+  $.subName = h("div", { class: "who" });
+  $.subText = h("div", { class: "line" });
+  $.sub = h("div", { class: "sub hidden" }, $.subName, $.subText);
+  $.choices = h("div", { id: "choices", class: "hidden" });
+  $.fade = h("div", { id: "fade" });
+  $.cine = h("div", { id: "cine" }, $.barTop, $.barBot, $.where, $.sub, $.choices);
+  root.append($.hud, $.toasts, $.cine, $.fade, $.overlay);
+  return $;
+}
+
+export const minimapCtx = () => $.minimap.getContext("2d");
+
+export function setMission(title, objective) {
+  $.missionTitle.textContent = title || "";
+  $.objective.replaceChildren(...[].concat(objective || []).map((l) => h("div", {}, ...fmt(l))));
+  $.mission.classList.toggle("hidden", !title);
+  $.mission.classList.remove("flash");
+  void $.mission.offsetWidth;
+  $.mission.classList.add("flash");
+}
+
+export function setTimer(sec) {
+  $.timer.classList.toggle("hidden", sec == null);
+  if (sec != null) {
+    const s = Math.max(0, Math.ceil(sec));
+    $.timer.textContent = `Sunrise in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    $.timer.classList.toggle("urgent", s < 30);
+  }
+}
+
+export function setCover(v) {
+  $.coverBar.style.width = `${v}%`;
+  $.coverVal.textContent = String(Math.round(v));
+  $.cover.classList.toggle("low", v <= 25);
+}
+
+export function setHealth(v) {
+  $.health.classList.toggle("hidden", v == null);
+  if (v != null) $.healthBar.style.width = `${Math.max(0, v)}%`;
+}
+
+export function setEvidence(n) {
+  $.evidence.textContent = n ? `${n} piece${n > 1 ? "s" : ""} of evidence  [Tab]` : "";
+}
+
+export function prompt(text) {
+  $.prompt.classList.toggle("hidden", !text);
+  if (text) $.prompt.textContent = text;
+}
+
+export function speed(v) {
+  $.speed.classList.toggle("hidden", v == null);
+  if (v != null) $.speed.textContent = `${Math.round(Math.abs(v) * 2.237)} mph`;
+}
+
+export function detect(v) {
+  $.detect.classList.toggle("hidden", v == null || v <= 0);
+  if (v != null) $.detect.querySelector("i").style.width = `${Math.min(1, v) * 100}%`;
+}
+
+export function progress(v) {
+  $.progress.classList.toggle("hidden", v == null);
+  if (v != null) $.progress.querySelector("i").style.width = `${Math.min(1, v) * 100}%`;
+}
+
+export function toast(msg, kind = "") {
+  const t = h("div", { class: `toast ${kind}` }, msg);
+  $.toasts.append(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+export function hideHud(hidden) {
+  $.hud.classList.toggle("hidden", hidden);
+}
+
+export function cinema(on) {
+  document.body.classList.toggle("in-cinema", on);
+}
+
+export function bars(v) {
+  $.barTop.style.transform = `translateY(${(v - 1) * 100}%)`;
+  $.barBot.style.transform = `translateY(${(1 - v) * 100}%)`;
+}
+
+export function fade(v) {
+  $.fade.style.opacity = String(v);
+}
+
+export function where(text) {
+  $.where.textContent = text;
+  $.where.classList.remove("show");
+  void $.where.offsetWidth;
+  $.where.classList.add("show");
+}
+
+export function subtitle(name, text, kind = "") {
+  if (text == null) {
+    $.sub.classList.add("hidden");
+    return;
+  }
+  $.sub.className = `sub ${kind}`;
+  $.subName.textContent = name || "";
+  $.subName.classList.toggle("hidden", !name);
+  $.subText.replaceChildren(...fmt(text));
+}
+
+export function choices(labels) {
+  if (!labels) {
+    $.choices.classList.add("hidden");
+    return;
+  }
+  $.choiceRows = labels.map((label, i) => {
+    const fill = h("i", { class: "fill" });
+    const row = h("div", {
+      class: "opt",
+      style: `animation-delay:${0.35 + i * 0.55}s`,
+      "data-choice": String(i + 1),
+      onpointerdown: (e) => { e.preventDefault(); $.onHold?.(i); },
+    }, fill, h("span", { class: "k" }, String(i + 1)), h("span", { class: "t" }, label));
+    row.fill = fill;
+    return row;
+  });
+  $.choices.replaceChildren(
+    h("div", { class: "ask", style: `animation-delay:${0.35 + labels.length * 0.55}s` }, "Hold a number, or hold the mouse on a choice"),
+    ...$.choiceRows);
+  $.choices.classList.remove("hidden");
+}
+
+export function onChoiceHold(fn) {
+  $.onHold = fn;
+}
+
+export function choiceHold(i, v) {
+  ($.choiceRows || []).forEach((r, k) => {
+    r.fill.style.transform = `scaleX(${k === i ? v : 0})`;
+    r.classList.toggle("held", k === i && v > 0);
+  });
+}
+
+export function dialogueOpen() {
+  return document.body.classList.contains("in-cinema");
+}
+
+export function overlay(...children) {
+  $.overlay.replaceChildren(...children);
+  $.overlay.classList.toggle("hidden", children.length === 0);
+}
+
+export function overlayOpen() {
+  return !$.overlay.classList.contains("hidden");
+}
+
+export const controlsList = () =>
+  h("div", { class: "controls" },
+    ...[
+      ["W A S D", "Walk, drive"],
+      ["Mouse", "Look (click the game first)"],
+      ["Shift", "Run"],
+      ["Space", "Jump, handbrake, skip a line"],
+      ["E", "Car door, use things"],
+      ["F / click", "Swing"],
+      ["H", "Horn"],
+      ["1 2 3 4", "Hold to decide"],
+      ["Tab", "What you have"],
+      ["M", "Sound"],
+      ["Esc", "Pause"],
+    ].map(([k, v]) => h("div", { class: "row" }, h("kbd", {}, k), h("span", {}, v))));

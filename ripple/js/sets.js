@@ -1,0 +1,490 @@
+import * as THREE from "three";
+import { LM, groundHeight, blockCenter } from "./world.js";
+import { makeHuman, makeRobed, randomCivilian, lam } from "./actors.js";
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const HEAD = 1.68;
+
+const LOOKS = {
+  perkins: () => null,
+  barnett: () => makeHuman({ coat: 0x5a4a38, pants: 0x3a3228, skin: 0xe2b896, hatColor: 0x6a5a40, hair: 0x3a2a1a, tieColor: 0x7a2a20 }),
+  earl: () => makeHuman({ coat: 0x2a2620, pants: 0x24221e, skin: 0xd8a888, hat: true, hatColor: 0x1a1a1a, hair: 0x5a4a38 }),
+  secretary: () => makeHuman({ coat: 0x3a3a40, skin: 0xe6c0a0, hat: false, hair: 0x8a7a68, tieColor: 0x24304a }),
+  reid: () => makeHuman({ coat: 0x4a4a3a, pants: 0x3a3a30, skin: 0x5c3a24, hat: false, hair: 0x0c0a08, shirt: 0xcfc8b4, tieColor: 0x4a4a3a }),
+  mae: () => makeHuman({ coat: 0x5a6a7a, skin: 0x6e4a30, hat: false, skirt: true, hair: 0x0c0a08 }),
+  clerk: () => makeHuman({ coat: 0x2c3a4a, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xe8e2d4 }),
+  hal: () => makeHuman({ coat: 0x6b5a48, skin: 0xd9b08c, hatColor: 0x3a3a3a, hair: 0x2a1f16, tieColor: 0x3a3a2a }),
+  duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
+  nighthawk: () => makeRobed(0x8a1f18),
+  cyclops: () => makeRobed(0x2f4a2a),
+  robed: () => makeRobed(),
+};
+
+export function sit(m) {
+  m.legL.rotation.x = m.legR.rotation.x = -1.45;
+  m.body.position.y = -0.4;
+  m.armL.rotation.x = m.armR.rotation.x = -0.6;
+  m.posed = true;
+}
+export function kneel(m) {
+  m.legL.rotation.x = m.legR.rotation.x = 1.2;
+  m.body.position.y = -0.55;
+  m.body.rotation.x = 0.35;
+  m.armL.rotation.x = m.armR.rotation.x = 0.3;
+  m.posed = true;
+}
+
+let interiors = null;
+function buildInteriors(scene) {
+  const g = { hall: new THREE.Group(), room: new THREE.Group() };
+  const room = (grp, o, w, d, h, wall, floor) => {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), lam(floor));
+    f.position.set(o.x, o.y - 0.1, o.z);
+    const c = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), lam(0x2a2622));
+    c.position.set(o.x, o.y + h, o.z);
+    grp.add(f, c);
+    for (const [sx, sz, ww, dd] of [[0, -d / 2, w, 0.2], [0, d / 2, w, 0.2], [-w / 2, 0, 0.2, d], [w / 2, 0, 0.2, d]]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(ww, h, dd), lam(wall));
+      m.position.set(o.x + sx, o.y + h / 2, o.z + sz);
+      grp.add(m);
+    }
+  };
+  const H = V(0, -60, 0);
+  room(g.hall, H, 20, 13, 4.4, 0x4a3a2c, 0x3a2c20);
+  const wain = new THREE.Mesh(new THREE.BoxGeometry(19.8, 1.1, 12.8), lam(0x2e2219));
+  wain.position.set(H.x, H.y + 0.55, H.z);
+  wain.scale.set(1, 1, 1);
+  const lectern = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.15, 0.6), lam(0x3a2414));
+  lectern.position.set(H.x, H.y + 0.58, H.z - 3.9);
+  const dais = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 2.6), lam(0x33261a));
+  dais.position.set(H.x, H.y + 0.15, H.z - 5);
+  g.hall.add(lectern, dais);
+  for (const x of [-7, 7]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2), lam(0x050505));
+    win.position.set(H.x + x, H.y + 2.3, H.z - 6.38);
+    g.hall.add(win);
+  }
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.1), new THREE.MeshLambertMaterial({ map: textTex("KLAVERN No. 1", "#d8cfb8", "#5a1a14") }));
+  banner.position.set(H.x, H.y + 3.2, H.z - 6.38);
+  g.hall.add(banner);
+  for (const z of [-0.5, 1.5, 3.5])
+    for (let x = -5; x <= 5; x += 1.25) {
+      if (Math.abs(x) < 0.7) continue;
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), lam(0x4a3420));
+      chair.position.set(H.x + x, H.y + 0.23, H.z + z + 0.45);
+      g.hall.add(chair);
+    }
+  for (const z of [-2, 3]) {
+    const bulb = new THREE.PointLight(0xffc27a, 9, 14, 1.4);
+    bulb.position.set(H.x, H.y + 3.7, H.z + z);
+    const glob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
+    glob.position.copy(bulb.position);
+    const cord = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.6, 0.02), lam(0x111111));
+    cord.position.set(H.x, H.y + 4.05, H.z + z);
+    g.hall.add(bulb, glob, cord);
+  }
+
+  const R = V(40, -60, 0);
+  room(g.room, R, 5, 4.2, 3, 0x5a5440, 0x3a2e24);
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.9), new THREE.MeshLambertMaterial({ map: wallpaperTex() }));
+  paper.position.set(R.x, R.y + 1.5, R.z - 1.98);
+  g.room.add(paper);
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 2), lam(0x8a8070));
+  bed.position.set(R.x - 1.6, R.y + 0.23, R.z);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.08), lam(0x2a2018));
+  frame.position.set(R.x - 1.6, R.y + 0.45, R.z - 1.0);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.75, 0.6), lam(0x4a3420));
+  desk.position.set(R.x + 1.5, R.y + 0.38, R.z - 1.6);
+  const lamp = new THREE.PointLight(0xffb870, 5, 9, 1.4);
+  lamp.position.set(R.x + 1.8, R.y + 1.15, R.z - 1.6);
+  const shadeM = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xe8c890, side: THREE.DoubleSide }));
+  shadeM.position.set(R.x + 1.8, R.y + 1.1, R.z - 1.6);
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.25), lam(0x5a3a22));
+  radio.position.set(R.x + 1.25, R.y + 0.9, R.z - 1.65);
+  const window = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.3), new THREE.MeshBasicMaterial({ color: 0x25344a }));
+  window.position.set(R.x + 2.48, R.y + 1.6, R.z + 0.4);
+  window.rotation.y = -Math.PI / 2;
+  const moon = new THREE.PointLight(0x7f9cc8, 2.5, 6, 1.4);
+  moon.position.set(R.x + 2, R.y + 1.6, R.z + 0.4);
+  const paperPile = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.22), lam(0xd8d0bc));
+  paperPile.position.set(R.x + 1.5, R.y + 0.78, R.z - 1.5);
+  g.room.add(bed, frame, desk, lamp, shadeM, radio, window, moon, paperPile);
+
+  scene.add(g.hall, g.room);
+  g.hall.visible = g.room.visible = false;
+  return { ...g, H, R };
+}
+
+function textTex(text, fg, bg) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 160;
+  const x = c.getContext("2d");
+  x.fillStyle = bg;
+  x.fillRect(0, 0, 512, 160);
+  x.fillStyle = fg;
+  x.font = "bold 64px Georgia, serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillText(text, 256, 84);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function wallpaperTex() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#7a7058";
+  x.fillRect(0, 0, 256, 256);
+  x.fillStyle = "rgba(60,40,30,0.35)";
+  for (let i = 0; i < 256; i += 32) x.fillRect(i, 0, 6, 256);
+  for (let k = 0; k < 400; k++) {
+    x.fillStyle = `rgba(40,30,20,${Math.random() * 0.12})`;
+    x.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+  }
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, "rgba(0,0,0,0.3)");
+  g.addColorStop(0.3, "rgba(0,0,0,0)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function yardFire(scene, x, z) {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshLambertMaterial({ color: 0x2a1408 });
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.2, 0.22), wood);
+  post.position.y = 2.1;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.18, 0.18), wood);
+  arm.position.y = 3.15;
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.05, 7), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
+  flame.position.set(0, 4.25, 0.1);
+  const light = new THREE.PointLight(0xff6a22, 22, 18, 1.5);
+  light.position.set(1.2, 2.4, 1.2);
+  g.add(post, arm, flame, light);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  return g;
+}
+
+// A medium close-up of the speaker, off to one side so the listener stays out of the lens.
+function ots(speaker, listener, side = 1) {
+  const a = speaker.root.position, b = listener.root.position;
+  const d = V(a.x - b.x, 0, a.z - b.z);
+  const dist = Math.max(0.4, d.length());
+  d.multiplyScalar(1 / dist);
+  const r = V(-d.z, 0, d.x).multiplyScalar(side);
+  const hs = speaker.headY ?? HEAD;
+  const gap = Math.min(2.85, Math.max(2.4, dist));
+  const eye = V(a.x, a.y + hs - 0.18, a.z).addScaledVector(d, -gap).addScaledVector(r, 0.45);
+  const look = V(a.x, a.y + hs - 0.38, a.z);
+  return { eye, eye2: eye.clone().addScaledVector(r, 0.06), look, fov: 32 };
+}
+
+function front(actor, dist = 2.5, side = 0.4, h = -0.12) {
+  const p = actor.root.position;
+  const f = V(Math.sin(actor.root.rotation.y), 0, Math.cos(actor.root.rotation.y));
+  const r = V(-f.z, 0, f.x);
+  const hy = actor.headY ?? HEAD;
+  const eye = V(p.x, p.y + hy + h, p.z).addScaledVector(f, dist).addScaledVector(r, side);
+  return { eye, eye2: eye.clone().addScaledVector(r, 0.08), look: V(p.x, p.y + hy - 0.32, p.z), fov: 34 };
+}
+
+// Approach from the wide shot, close enough to read a face, far enough that the hat
+// sits under the letterbox and the choice list on the left stays clear.
+function presentChoice(actor, wide) {
+  const p = actor.root.position;
+  const hs = actor.headY ?? HEAD;
+  const chest = V(p.x, p.y + hs - 0.55, p.z);
+  const from = (wide?.eye || chest.clone().add(V(0, 0, -4))).clone().sub(chest);
+  from.y = 0;
+  const len = Math.max(0.01, Math.hypot(from.x, from.z));
+  from.multiplyScalar(1 / len);
+  const eye = chest.clone().addScaledVector(from, 3.25);
+  eye.y = p.y + hs - 0.32;
+  const view = V(p.x - eye.x, 0, p.z - eye.z);
+  const vlen = Math.max(0.01, Math.hypot(view.x, view.z));
+  const right = V(view.z / vlen, 0, -view.x / vlen);
+  const look = V(p.x, p.y + hs - 0.62, p.z).addScaledVector(right, -0.55);
+  return { eye, eye2: eye.clone().addScaledVector(right, 0.04), look, fov: 42 };
+}
+
+const shot = (eye, look, eye2 = null, fov = 50) => ({ eye: V(...eye), look: V(...look), eye2: eye2 ? V(...eye2) : null, fov });
+
+export function buildSet(name, ctx) {
+  const { scene, player, S } = ctx;
+  interiors ||= buildInteriors(scene);
+  const actors = {};
+  const extras = [];
+  const cleanups = [];
+  const add = (key, model, x, z, face, y = null) => {
+    const m = model || LOOKS[key]?.() || randomCivilian();
+    m.root.position.set(x, y ?? groundHeight(x, z), z);
+    m.root.rotation.y = typeof face === "number" ? face : Math.atan2(face.x - x, face.z - z);
+    m.headY = m.head ? (m.head.position.y + 0.12) * m.root.scale.y : HEAD;
+    if (m !== player.model) scene.add(m.root);
+    if (key) actors[key] = m;
+    else extras.push(m);
+    return m;
+  };
+  const perk = (x, z, face, y = null) => {
+    player.model.root.visible = true;
+    player.model.armL.rotation.x = player.model.armR.rotation.x = player.model.legL.rotation.x = player.model.legR.rotation.x = 0;
+    player.model.body.position.y = 0;
+    player.model.body.rotation.x = 0;
+    return add("perkins", player.model, x, z, face, y);
+  };
+  const park = (x, z, h) => {
+    const car = player.car;
+    if (!car) return;
+    car.pos.set(x, 0, z);
+    car.heading = h;
+    car.speed = 0;
+    car.sync(0);
+  };
+  const cams = {};
+  const autoCams = (pairs) => {
+    for (const [a, b, side] of pairs) cams[a] = ots(actors[a], actors[b], side);
+  };
+  const P = () => (player.car ? player.car.pos : player.pos);
+
+  switch (name) {
+    case "street": {
+      const s = LM.spawn;
+      perk(s.x, s.z, Math.PI * 0.5);
+      cams.crane = shot([s.x + 12, 5.5, s.z + 10], [s.x, 1.4, s.z], [s.x + 7, 3.2, s.z + 5], 46);
+      cams.perkins = front(actors.perkins, 2.6, 0.7);
+      cams.wide = cams.crane;
+      break;
+    }
+    case "barber": {
+      park(-68, 4.6, Math.PI / 2);
+      perk(-61, 8.6, { x: -59, z: 9.8 });
+      add("barnett", null, -59, 9.8, { x: -61, z: 8.6 });
+      actors.barnett.armR.rotation.x = -0.9;
+      autoCams([["barnett", "perkins", 1], ["perkins", "barnett", -1]]);
+      cams.wide = shot([-57.2, 1.62, 5.4], [-60.1, 1.42, 9.15], [-57.6, 1.58, 6.1], 36);
+      const shop = new THREE.PointLight(0xffd0a0, 7, 14, 1.6);
+      shop.position.set(-60.2, 2.6, 7.4);
+      scene.add(shop);
+      cleanups.push(() => scene.remove(shop));
+      break;
+    }
+    case "mountain": {
+      park(872, 3, Math.PI / 2);
+      perk(894.6, 0.7, Math.PI / 2);
+      add("nighthawk", null, 898.6, 0.4, -Math.PI / 2);
+      add("barnett", null, 893, 2.2, { x: 894.6, z: 0.7 });
+      add(null, LOOKS.robed(), 894.6, -1.4, Math.PI / 2).root.scale.setScalar(0.97);
+      add(null, randomCivilian(), 894.8, 2.7, Math.PI / 2);
+      add(null, randomCivilian(), 894.5, -3.3, Math.PI / 2);
+      actors.nighthawk.armR.rotation.x = -2.6;
+      autoCams([["nighthawk", "perkins", 1], ["perkins", "nighthawk", -1], ["barnett", "perkins", -1]]);
+      cams.wide = shot([884, 2.7, 10], [901, 3.4, 0.2], [886, 2.5, 8], 48);
+      const rally = new THREE.PointLight(0xffc090, 46, 30, 1.5);
+      rally.position.set(896, 3.4, 6);
+      scene.add(rally);
+      cleanups.push(() => scene.remove(rally));
+      break;
+    }
+    case "hall": {
+      const H = interiors.H;
+      interiors.hall.visible = true;
+      cleanups.push(() => (interiors.hall.visible = false));
+      add("cyclops", null, H.x, H.z - 4.6, 0, H.y + 0.3);
+      add("secretary", null, H.x + 4.2, H.z - 3.6, -Math.PI / 2 - 0.4, H.y);
+      for (const z of [-0.5, 1.5, 3.5])
+        for (let x = -5; x <= 5; x += 1.25) {
+          if (Math.abs(x) < 0.7) continue;
+          if (z === 1.5 && x === 1.25) continue;
+          if (z === 1.5 && x === -1.25) continue;
+          if (z === -0.5 && x === -3.75) continue;
+          const robed = Math.random() < 0.4;
+          const m = add(null, robed ? LOOKS.robed() : randomCivilian(), H.x + x, H.z + z - (robed ? 0.15 : 0), Math.PI, H.y);
+          if (!robed && m.legL) sit(m);
+        }
+      perk(H.x + 1.25, H.z + 1.5, Math.PI, H.y);
+      sit(player.model);
+      add("barnett", null, H.x - 1.25, H.z + 1.5, Math.PI, H.y);
+      sit(actors.barnett);
+      add("earl", null, H.x - 3.75, H.z - 0.5, Math.PI - 0.5, H.y);
+      [actors.perkins, actors.barnett, actors.earl].forEach((m) => (m.headY = 1.28));
+      autoCams([["cyclops", "perkins", 1], ["earl", "perkins", -1], ["barnett", "perkins", -1], ["secretary", "perkins", 1]]);
+      cams.perkins = front(actors.perkins, 2.45, 0.4, -0.1);
+      cams.wide = shot([H.x + 4.5, H.y + 2.8, H.z + 6.4], [H.x - 0.2, H.y + 1.6, H.z - 1.5], [H.x + 3.8, H.y + 2.5, H.z + 5.2], 44);
+      break;
+    }
+    case "room": {
+      const R = interiors.R;
+      interiors.room.visible = true;
+      cleanups.push(() => (interiors.room.visible = false));
+      perk(R.x - 1.45, R.z + 0.2, Math.PI / 2, R.y + 0.18);
+      sit(player.model);
+      actors.perkins.headY = 1.3;
+      cams.perkins = front(actors.perkins, 2.15, -0.35, -0.08);
+      cams.wide = shot([R.x + 2.2, R.y + 2.4, R.z + 1.8], [R.x - 1.2, R.y + 0.8, R.z - 0.2], [R.x + 1.9, R.y + 2.2, R.z + 1.4], 58);
+      break;
+    }
+    case "lot": {
+      const p = player.pos;
+      const c = blockCenter(5, 2);
+      perk(p.x, p.z, { x: LM.lotCar.x, z: LM.lotCar.z });
+      if (ctx.node === "k_ledger_done") {
+        cams.perkins = shot([p.x - 1.4, 1.6, p.z - 1.6], [p.x + 0.6, 1.1, p.z + 0.2], [p.x - 1.2, 1.5, p.z - 1.2], 42);
+        cams.wide = cams.perkins;
+        actors.perkins.armL.rotation.x = actors.perkins.armR.rotation.x = -1.1;
+      } else {
+        const d = V(c.x - p.x, 0, c.z + 4 - p.z).normalize();
+        add("earl", null, p.x + d.x * 2.2, p.z + d.z * 2.2, { x: p.x, z: p.z });
+        const lantern = new THREE.PointLight(0xffc070, 6, 10, 1.4);
+        lantern.position.set(0.4, 1.1, 0.3);
+        actors.earl.body.add(lantern);
+        actors.earl.armR.rotation.x = -1.2;
+        actors.perkins.root.rotation.y = Math.atan2(d.x, d.z);
+        autoCams([["earl", "perkins", 1], ["perkins", "earl", -1]]);
+        cams.wide = cams.earl;
+      }
+      break;
+    }
+    case "porch": {
+      const f = LM.farmHouse;
+      park(f.x - 16, f.z - 20, 0.4);
+      perk(f.x - 1.6, f.z - 6.5, Math.PI, 0.45);
+      add("reid", null, f.x, f.z - 6.6, Math.PI, 0.45);
+      add("mae", null, f.x + 2.6, f.z - 4.9, Math.PI + 0.5, 0.45);
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.1), lam(0x2a2018));
+      gun.position.set(0, -0.55, 0.35);
+      gun.rotation.x = 0.4;
+      actors.reid.armR.add(gun);
+      actors.reid.armR.rotation.x = -0.9;
+      actors.reid.armL.rotation.x = -0.7;
+      autoCams([["reid", "perkins", 1], ["perkins", "reid", -1], ["mae", "perkins", 1]]);
+      cams.wide = shot([f.x - 1.4, 1.75, f.z - 12.2], [f.x + 0.4, 1.4, f.z - 5.6], [f.x - 1.2, 1.7, f.z - 11], 40);
+      break;
+    }
+    case "phone": {
+      const ph = LM.phone;
+      if (player.car) park(ph.x - 5, ph.z + 6, 0);
+      perk(ph.x + 1.05, ph.z - 0.2, -Math.PI / 2);
+      actors.perkins.armL.rotation.x = -2.4;
+      actors.perkins.armL.rotation.z = -0.4;
+      cams.perkins = front(actors.perkins, 2.5, -0.5, -0.08);
+      cams.wide = shot([ph.x + 6, 2.4, ph.z + 5], [ph.x, 1.4, ph.z], [ph.x + 5, 2.1, ph.z + 4], 46);
+      break;
+    }
+    case "ride":
+    case "yard": {
+      const f = LM.farmHouse;
+      const pp = P();
+      const pos = player.car ? V(pp.x + Math.cos(player.car.heading) * 1.8, 0, pp.z - Math.sin(player.car.heading) * 1.8) : pp.clone();
+      perk(pos.x, pos.z, { x: f.x, z: f.z - 10 });
+      if (name === "ride") {
+        add("earl", LOOKS.robed(), f.x - 2.2, f.z - 13, { x: f.x, z: f.z - 7 });
+        add("reid", null, f.x, f.z - 6.6, Math.PI, 0.45);
+        add("mae", null, f.x + 3.4, f.z - 5.4, Math.PI, 0.45);
+        for (const [dx, sc] of [[2.4, 0.55], [3.9, 0.62]]) {
+          const kid = randomCivilian();
+          add(null, kid, f.x + dx, f.z - 5.3, Math.PI, 0.45);
+          kid.root.scale.setScalar(sc);
+        }
+        const holders = [[-1, -11.2], [1.4, -10.8], [0.4, -12.6], [-3.4, -11.4], [3.2, -13]].map(([dx, dz]) => add(null, LOOKS.robed(), f.x + dx, f.z + dz, { x: f.x - 0.4, z: f.z - 11.6 }));
+        const strapScene = () => {
+          const reid = actors.reid;
+          reid.root.position.set(f.x - 0.4, 0, f.z - 11.6);
+          reid.root.rotation.y = Math.PI * 0.8;
+          kneel(reid);
+          holders[0].armL.rotation.x = holders[0].armR.rotation.x = -1.2;
+          holders[1].armL.rotation.x = holders[1].armR.rotation.x = -1.2;
+          actors.earl.root.position.set(f.x - 1.8, 0, f.z - 13.2);
+          actors.earl.root.rotation.y = Math.atan2(1.4, 1.6);
+          actors.earl.armR.rotation.x = -2.9;
+        };
+        const burn = yardFire(scene, f.x - 6.8, f.z - 13.4);
+        cleanups.push(() => scene.remove(burn));
+        cams.wide = shot([f.x - 11, 2.6, f.z - 21], [f.x - 1.2, 1.7, f.z - 9.5], [f.x - 9.2, 2.4, f.z - 18.5], 46);
+        cams.earl = front(actors.earl, 2.2, 0.45, 0.05);
+        cams.reid = shot([f.x - 3.2, 1.5, f.z - 12.5], [f.x, 1.9, f.z - 6.6], null, 36);
+        cams.strap = { ...shot([f.x - 6.5, 0.9, f.z - 15.5], [f.x - 0.8, 1.7, f.z - 11.8], [f.x - 5.6, 0.95, f.z - 14.6], 44), enter: strapScene };
+        cams.window = shot([f.x + 1, 1.3, f.z - 10.5], [f.x + 3, 1.1, f.z - 5.4], [f.x + 1.4, 1.3, f.z - 9.8], 38);
+        cams.perkins = front(actors.perkins, 2.4, 0.6, 0.05);
+      } else {
+        if (S.has("fightLost")) {
+          const pm = player.model;
+          pm.body.rotation.x = -Math.PI / 2 + 0.1;
+          pm.body.position.y = 0.25;
+        }
+        add("barnett", LOOKS.robed(), pos.x + 1.6, pos.z + 1.6, { x: pos.x, z: pos.z });
+        add("earl", LOOKS.robed(), pos.x - 2.2, pos.z + 0.8, { x: pos.x, z: pos.z });
+        cams.wide = shot([pos.x + 7, 4, pos.z - 7], [pos.x, 0.8, pos.z], [pos.x + 6, 3.4, pos.z - 6], 46);
+        cams.barnett = front(actors.barnett, 2.4, 0.5);
+        cams.earl = front(actors.earl, 2.4, -0.5);
+      }
+      break;
+    }
+    case "wire": {
+      const w = LM.radio;
+      park(w.x - 9, w.z - 7, 0);
+      perk(w.x + 1.6, w.z, Math.PI / 2);
+      add("clerk", null, w.x + 4.4, w.z, -Math.PI / 2, 0.2);
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 2.2), lam(0x4a3420));
+      counter.position.set(w.x + 3.6, 0.75, w.z);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.6), new THREE.MeshBasicMaterial({ map: textTex("WESTERN UNION", "#f2d070", "#1a1a1a") }));
+      sign.position.set(w.x + 3.6, 3.1, w.z);
+      sign.rotation.y = -Math.PI / 2;
+      const glow = new THREE.PointLight(0xffd890, 5, 8, 1.4);
+      glow.position.set(w.x + 3, 2.6, w.z);
+      scene.add(counter, sign, glow);
+      cleanups.push(() => scene.remove(counter, sign, glow));
+      autoCams([["clerk", "perkins", 1], ["perkins", "clerk", -1]]);
+      cams.wide = shot([w.x - 4, 2.4, w.z - 5], [w.x + 3, 1.5, w.z], [w.x - 3, 2.2, w.z - 4], 46);
+      break;
+    }
+    case "paper": {
+      const w = LM.paper;
+      park(w.x + 9, w.z - 7, 0);
+      perk(w.x - 1.6, w.z, -Math.PI / 2);
+      add("hal", null, w.x - 4, w.z + 0.3, Math.PI / 2, 0.2);
+      const door = new THREE.PointLight(0xffd0a0, 5, 8, 1.4);
+      door.position.set(w.x - 5, 2.8, w.z);
+      scene.add(door);
+      cleanups.push(() => scene.remove(door));
+      autoCams([["hal", "perkins", -1], ["perkins", "hal", 1]]);
+      cams.wide = shot([w.x + 4, 2.2, w.z + 5], [w.x - 3, 1.5, w.z], [w.x + 3, 2, w.z + 4], 46);
+      break;
+    }
+    case "capitol": {
+      const cp = LM.capitol;
+      park(cp.x - 8, cp.z + 5, Math.PI / 2);
+      perk(cp.x, cp.z - 13.4, Math.PI);
+      add("duke", null, cp.x + 0.2, cp.z - 16, 0);
+      autoCams([["duke", "perkins", 1], ["perkins", "duke", -1]]);
+      cams.wide = shot([cp.x + 7, 3.4, cp.z - 4], [cp.x, 3, cp.z - 17], [cp.x + 6, 3, cp.z - 6], 48);
+      break;
+    }
+    default: {
+      const pp = P();
+      const h = player.car ? player.car.heading : player.heading;
+      cams.wide = shot([pp.x + Math.sin(h) * 7 + Math.cos(h) * 3, 3.2, pp.z + Math.cos(h) * 7 - Math.sin(h) * 3], [pp.x, 1.2, pp.z], [pp.x + Math.sin(h) * 6, 2.6, pp.z + Math.cos(h) * 6], 50);
+    }
+  }
+  cams.choice = actors.perkins && cams.wide ? presentChoice(actors.perkins, cams.wide) : (cams.perkins || cams.wide);
+  return {
+    name,
+    actors,
+    cams,
+    cleanup() {
+      for (const [k, m] of Object.entries(actors)) if (k !== "perkins") scene.remove(m.root);
+      extras.forEach((m) => scene.remove(m.root));
+      cleanups.forEach((f) => f());
+      const pm = player.model;
+      pm.body.position.y = 0;
+      pm.body.rotation.x = 0;
+      pm.armL.rotation.z = 0;
+      pm.posed = false;
+    },
+  };
+}
