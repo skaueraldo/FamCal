@@ -109,9 +109,33 @@ export function makeHuman(opts = {}) {
       const a = Math.sin(this.phase) * Math.min(0.95, speed * 0.2);
       legL.rotation.x = a;
       legR.rotation.x = -a;
-      armL.rotation.x = -a * 0.8;
-      armR.rotation.x = this.punchT > 0 ? -1.6 : a * 0.8;
-      if (this.punchT > 0) this.punchT -= dt;
+      if (this.punchT > 0) {
+        const dur = this.punchDur || 0.24;
+        const swing = Math.sin(Math.min(1, 1 - this.punchT / dur) * Math.PI);
+        const style = this.punchStyle || "jab";
+        armL.rotation.z = armR.rotation.z = 0;
+        if (style === "cross") {
+          armL.rotation.x = -0.25 - swing * 1.75;
+          armR.rotation.x = 0.35;
+          body.rotation.y = -swing * 0.5;
+        } else if (style === "hook") {
+          armR.rotation.x = -0.85;
+          armR.rotation.z = -0.15 - swing * 1.2;
+          armL.rotation.x = 0.2;
+          body.rotation.y = swing * 0.75;
+        } else {
+          armR.rotation.x = -0.25 - swing * 1.6;
+          armL.rotation.x = 0.2;
+          body.rotation.y = swing * 0.2;
+        }
+        this.punchT -= dt;
+        if (this.punchT <= 0) { body.rotation.y = 0; armR.rotation.z = 0; }
+      } else {
+        armL.rotation.x = -a * 0.8;
+        armR.rotation.x = a * 0.8;
+        armR.rotation.z = 0;
+        body.rotation.y = 0;
+      }
       body.position.y = Math.abs(Math.cos(this.phase)) * 0.05 * Math.min(1, speed / 2);
     },
   };
@@ -408,9 +432,11 @@ export class Car {
     if (handbrake) this.speed *= 1 - 2.2 * dt;
     this.speed = Math.max(-9, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
     const sport = this.type === "supercar";
-    const maxSteer = (sport ? 0.78 : 0.62) / (1 + Math.abs(this.speed) / (sport ? 26 : 14));
-    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 8);
-    this.heading += (this.steer * this.speed * dt) / 2.9 * (handbrake ? 1.6 : 1);
+    const maxSteer = sport ? 0.42 : 0.36;
+    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 1.8);
+    const maxYaw = (sport ? 0.58 : 0.4) / (1 + Math.abs(this.speed) / 30);
+    const yaw = (this.steer / maxSteer) * maxYaw * Math.sign(this.speed || 0);
+    this.heading += yaw * dt * (handbrake ? 1.1 : 1);
     const f = this.forward();
     this.pos.addScaledVector(f, this.speed * dt);
     const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);
@@ -438,6 +464,48 @@ export class Car {
   }
 }
 
+export function bodyFall(actor, dt) {
+  actor.pos.x += (actor.vx || 0) * dt;
+  actor.pos.z += (actor.vz || 0) * dt;
+  const drag = Math.max(0, 1 - 3.2 * dt);
+  actor.vx *= drag;
+  actor.vz *= drag;
+  actor.fallen = Math.min(1, (actor.fallen || 0) + dt * 4.5);
+  const m = actor.model;
+  m.body.rotation.x = -Math.PI / 2 * actor.fallen;
+  m.body.position.y = 0.22 * actor.fallen;
+  resolveCircle(actor.pos, 0.35);
+  m.root.position.copy(actor.pos);
+  m.root.rotation.y = actor.heading;
+}
+
+export function bodyHurt(actor, amount, dirx, dirz) {
+  if (actor.state === "dead") return null;
+  actor.hp -= amount;
+  const d = Math.hypot(dirx, dirz) || 1;
+  const nx = dirx / d, nz = dirz / d;
+  const shove = Math.min(7.5, 1.2 + amount / 18);
+  actor.vx = nx * shove;
+  actor.vz = nz * shove;
+  actor.heading = Math.atan2(-nx, -nz);
+  if (actor.hp <= 0) {
+    actor.hp = 0;
+    const fresh = actor.state !== "dead";
+    actor.state = "dead";
+    actor.fallen = 0;
+    return fresh ? "dead" : null;
+  }
+  if (actor.hp <= 35 || amount >= 48) {
+    actor.state = "out";
+    actor.downT = actor.hp <= 20 ? 9 : 5.5;
+    actor.fallen = 0;
+    return "out";
+  }
+  if (actor.hp <= 70) actor.state = "hurt";
+  actor.stagger = 0.34;
+  return "hit";
+}
+
 export class Ped {
   constructor(scene, i, j, r) {
     this.c = blockCenter(i, j);
@@ -447,7 +515,13 @@ export class Ped {
     this.model = randomCivilian(r);
     this.pos = new THREE.Vector3();
     this.heading = 0;
-    this.down = 0;
+    this.hp = 100;
+    this.state = "ok";
+    this.vx = 0;
+    this.vz = 0;
+    this.fallen = 0;
+    this.downT = 0;
+    this.hitCd = 0;
     this.flee = 0;
     this.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.model.root);
@@ -466,23 +540,41 @@ export class Ped {
     const [x, z] = this.pointAt(this.t);
     this.pos.set(this.c.x + x, 0.2, this.c.z + z);
   }
-  knock(from) {
-    if (this.down > 0) return;
-    this.down = 3.5;
-    this.heading = Math.atan2(this.pos.x - from.x, this.pos.z - from.z);
+  hurt(amount, dirx, dirz) {
+    return bodyHurt(this, amount, dirx, dirz);
   }
   update(dt, playerPos) {
     const m = this.model;
-    if (this.down > 0) {
-      this.down -= dt;
-      m.body.rotation.x = -Math.PI / 2 + 0.1;
-      m.body.position.y = 0.25;
-      m.root.position.copy(this.pos);
-      m.root.rotation.y = this.heading;
-      if (this.down <= 0) { m.body.rotation.x = 0; this.flee = 5; }
+    if (this.hitCd > 0) this.hitCd -= dt;
+    if (this.state === "dead" || this.state === "out") {
+      bodyFall(this, dt);
+      if (this.state === "out") {
+        this.downT -= dt;
+        if (this.downT <= 0) {
+          this.state = "hurt";
+          this.vx = this.vz = 0;
+          m.body.rotation.x = 0.32;
+          m.body.position.y = 0;
+          this.flee = 6;
+        }
+      }
       return;
     }
-    const speed = this.flee > 0 ? 4.2 : this.baseSpeed;
+    if (this.stagger > 0) {
+      this.stagger -= dt;
+      this.pos.x += this.vx * dt;
+      this.pos.z += this.vz * dt;
+      const drag = Math.max(0, 1 - 4.5 * dt);
+      this.vx *= drag;
+      this.vz *= drag;
+      resolveCircle(this.pos, 0.35);
+      m.root.position.copy(this.pos);
+      m.root.rotation.y = this.heading;
+      m.animate(dt, 0);
+      if (this.state === "hurt") m.body.rotation.x = 0.32;
+      return;
+    }
+    const speed = this.flee > 0 ? 4.2 : this.state === "hurt" ? this.baseSpeed * 0.5 : this.baseSpeed;
     if (this.flee > 0) this.flee -= dt;
     const d = playerPos ? Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z) : 99;
     const blocked = d < 0.9;
@@ -494,6 +586,7 @@ export class Ped {
     m.root.position.copy(this.pos);
     m.root.rotation.y = this.heading;
     m.animate(dt, blocked ? 0 : speed);
+    if (this.state === "hurt") m.body.rotation.x = 0.32;
   }
 }
 
@@ -509,13 +602,24 @@ export class Traffic {
     car.heading = this.tangent();
   }
   pointAt(t) {
-    const L = 82, h = 41;
-    t = ((t % 328) + 328) % 328;
-    const s = Math.floor(t / L), f = (t % L) - h;
-    if (s === 0) return [-f, -h];
-    if (s === 1) return [-h, f];
-    if (s === 2) return [f, h];
-    return [h, -f];
+    const h = 41, r = 22;
+    const straight = 2 * (h - r);
+    const arc = (Math.PI * r) / 2;
+    const side = straight + arc;
+    const peri = side * 4;
+    t = ((t % peri) + peri) % peri;
+    const s = Math.floor(t / side);
+    const u = t - s * side;
+    const dirs = [
+      { dx: -1, dz: 0, x: h - r, z: -h, cx: -(h - r), cz: -(h - r), a0: -Math.PI / 2 },
+      { dx: 0, dz: 1, x: -h, z: -(h - r), cx: -(h - r), cz: h - r, a0: Math.PI },
+      { dx: 1, dz: 0, x: -(h - r), z: h, cx: h - r, cz: h - r, a0: Math.PI / 2 },
+      { dx: 0, dz: -1, x: h, z: h - r, cx: h - r, cz: -(h - r), a0: 0 },
+    ];
+    const d = dirs[s];
+    if (u <= straight) return [d.x + d.dx * u, d.z + d.dz * u];
+    const ang = d.a0 - (u - straight) / r;
+    return [d.cx + Math.cos(ang) * r, d.cz + Math.sin(ang) * r];
   }
   tangent() {
     const [ax, az] = this.pointAt(this.t), [bx, bz] = this.pointAt(this.t + 2);
@@ -545,7 +649,7 @@ export class Traffic {
     this.t += this.speed * dt;
     this.place();
     car.speed = this.speed;
-    car.heading = lerpAngle(car.heading, this.tangent(), dt * 5);
+    car.heading = this.tangent();
     car.sync(dt);
   }
 }
@@ -555,40 +659,62 @@ export class Brawler {
     this.model = makeRobed(color);
     this.pos = new THREE.Vector3(x, 0, z);
     this.heading = 0;
-    this.health = 3;
+    this.hp = 100;
+    this.state = "ok";
+    this.vx = 0;
+    this.vz = 0;
+    this.fallen = 0;
+    this.downT = 0;
+    this.hitCd = 0;
     this.cool = 1 + Math.random();
     this.stagger = 0;
-    this.down = false;
     this.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.model.root);
   }
-  hit(from) {
-    if (this.down) return;
-    this.health--;
-    this.stagger = 0.5;
-    const dx = this.pos.x - from.x, dz = this.pos.z - from.z, d = Math.hypot(dx, dz) || 1;
-    this.pos.x += (dx / d) * 1.2;
-    this.pos.z += (dz / d) * 1.2;
-    if (this.health <= 0) {
-      this.down = true;
-      this.model.body.rotation.x = -Math.PI / 2 + 0.15;
-      this.model.body.position.y = 0.3;
-    }
+  get down() { return this.state === "out" || this.state === "dead"; }
+  hurt(amount, dirx, dirz) {
+    return bodyHurt(this, amount, dirx, dirz);
   }
   update(dt, player, onHitPlayer) {
     const m = this.model;
+    if (this.hitCd > 0) this.hitCd -= dt;
+    if (this.state === "dead") { bodyFall(this, dt); return; }
+    if (this.state === "out") {
+      bodyFall(this, dt);
+      this.downT -= dt;
+      if (this.downT <= 0) {
+        this.state = "hurt";
+        this.vx = this.vz = 0;
+        m.body.rotation.x = 0.28;
+        m.body.position.y = 0;
+      }
+      return;
+    }
     m.root.position.copy(this.pos);
-    if (this.down) return;
     const dx = player.x - this.pos.x, dz = player.z - this.pos.z, d = Math.hypot(dx, dz);
     this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 8);
     m.root.rotation.y = this.heading;
     this.cool -= dt;
-    if (this.stagger > 0) { this.stagger -= dt; m.animate(dt, 0); return; }
-    if (d > 1.3) {
-      this.pos.x += (dx / d) * 3.1 * dt;
-      this.pos.z += (dz / d) * 3.1 * dt;
+    if (this.stagger > 0) {
+      this.stagger -= dt;
+      this.pos.x += this.vx * dt;
+      this.pos.z += this.vz * dt;
+      const drag = Math.max(0, 1 - 5 * dt);
+      this.vx *= drag;
+      this.vz *= drag;
       resolveCircle(this.pos, 0.4);
-      m.animate(dt, 3.1);
+      m.root.position.copy(this.pos);
+      m.root.rotation.y = this.heading;
+      m.animate(dt, 0);
+      if (this.state === "hurt") m.body.rotation.x = 0.28;
+      return;
+    }
+    const pace = this.state === "hurt" ? 1.7 : 3.1;
+    if (d > 1.3) {
+      this.pos.x += (dx / d) * pace * dt;
+      this.pos.z += (dz / d) * pace * dt;
+      resolveCircle(this.pos, 0.4);
+      m.animate(dt, pace);
     } else {
       m.animate(dt, 0);
       if (this.cool <= 0) {
@@ -597,6 +723,7 @@ export class Brawler {
         onHitPlayer(8);
       }
     }
+    if (this.state === "hurt") m.body.rotation.x = 0.28;
   }
 }
 
@@ -688,7 +815,7 @@ export function chaseInput(car, target, dt) {
     return { brake: 1, steer: -Math.sign(diff) };
   }
   if (car.stuck > 1.6) { car.reverse = 1.2; car.stuck = 0; }
-  return { throttle: Math.abs(diff) > 1.6 ? 0.5 : 1, steer: Math.max(-1, Math.min(1, diff * 2.2)) };
+  return { throttle: Math.abs(diff) > 1.2 ? 0.85 : 1, steer: Math.max(-1, Math.min(1, diff * 0.55)) };
 }
 
 export { groundHeight };

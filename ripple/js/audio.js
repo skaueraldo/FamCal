@@ -171,11 +171,6 @@ function stopCurrent(fade = 1.5) {
 export function unlock() {
   if (!ensure()) return;
   if (ctx.state === "suspended") ctx.resume();
-  const synth = window.speechSynthesis;
-  if (synth) {
-    synth.resume();
-    refreshVoices();
-  }
 }
 
 export function music(name) {
@@ -295,173 +290,11 @@ export function toggleMute() {
   return muted;
 }
 
-const VOICE = {
-  perkins: { pitch: 1.0, rate: 0.98, f0: 124, female: false },
-  jarvis: { pitch: 0.48, rate: 0.84, f0: 86, female: false, radio: true, robot: true },
-  barnett: { pitch: 0.92, rate: 0.94, f0: 108, female: false },
-  earl: { pitch: 0.88, rate: 0.96, f0: 102, female: false },
-  reid: { pitch: 1.02, rate: 0.98, f0: 132, female: false },
-  mae: { pitch: 1.12, rate: 1.0, f0: 210, female: true },
-  sergeant: { pitch: 0.9, rate: 0.95, f0: 100, female: false },
-  cyclops: { pitch: 0.9, rate: 0.94, f0: 112, female: false },
-  nighthawk: { pitch: 0.86, rate: 0.92, f0: 96, female: false },
-  secretary: { pitch: 1.04, rate: 1.0, f0: 146, female: false },
-  clerk: { pitch: 1.0, rate: 1.0, f0: 136, female: false },
-  hal: { pitch: 0.98, rate: 1.0, f0: 128, female: false },
-  duke: { pitch: 0.94, rate: 0.96, f0: 116, female: false },
-  "~": { pitch: 0.98, rate: 0.97, f0: 120, female: false },
-  "!": { pitch: 0.96, rate: 0.96, f0: 114, female: false },
-};
-
-let voiceList = [];
-let voiceBus = null;
-let voiceTimer = 0;
-let voiceNodes = [];
-let speakGen = 0;
 export let lastSpoken = null;
 
-function refreshVoices() {
-  const synth = window.speechSynthesis;
-  if (!synth) return;
-  voiceList = synth.getVoices() || [];
-}
-if (typeof window !== "undefined" && window.speechSynthesis) {
-  refreshVoices();
-  window.speechSynthesis.onvoiceschanged = refreshVoices;
-}
-
-function voiceDest(profile) {
-  if (!voiceBus) {
-    voiceBus = ctx.createGain();
-    voiceBus.gain.value = 0.9;
-    voiceBus.connect(master);
-  }
-  if (!profile?.radio && !profile?.robot) return voiceBus;
-  const f = ctx.createBiquadFilter();
-  f.type = "bandpass";
-  f.frequency.value = profile?.robot ? 880 : 1600;
-  f.Q.value = profile?.robot ? 3.2 : 0.8;
-  f.connect(voiceBus);
-  return f;
-}
-
-function duck(on) {
-  if (!musicBus) return;
-  musicBus.gain.setTargetAtTime(on ? 0.18 : 0.55, ctx.currentTime, 0.12);
-}
-
-function buzz(dest, start, dur, f0, f1, f2, gain, type = "sawtooth") {
-  const o = ctx.createOscillator();
-  o.type = type;
-  o.frequency.setValueAtTime(f0, start);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0.0001, start);
-  g.gain.linearRampToValueAtTime(gain, start + 0.018);
-  g.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.04, dur));
-  const a = ctx.createBiquadFilter();
-  a.type = "bandpass";
-  a.frequency.value = f1;
-  a.Q.value = 5;
-  const b = ctx.createBiquadFilter();
-  b.type = "bandpass";
-  b.frequency.value = f2;
-  b.Q.value = 7;
-  const mix = ctx.createGain();
-  mix.gain.value = 0.7;
-  o.connect(a).connect(mix);
-  o.connect(b).connect(mix);
-  mix.connect(g).connect(dest);
-  o.start(start);
-  o.stop(start + dur + 0.06);
-  voiceNodes.push(o);
-}
-
-const VOWEL = { a: [730, 1600], e: [500, 1900], i: [340, 2300], o: [480, 900], u: [360, 780], y: [400, 2100] };
-
-function formant(who, text) {
-  const p = VOICE[who] || VOICE["~"];
-  const dest = voiceDest(p);
-  const wave = p.robot ? "square" : "triangle";
-  let t = ctx.currentTime + 0.04;
-  for (const ch of text.toLowerCase()) {
-    if (ch === " " ) { t += p.robot ? 0.05 : 0.07; continue; }
-    if (ch === "." || ch === "," || ch === "?" || ch === "!") { t += p.robot ? 0.1 : 0.14; continue; }
-    if (VOWEL[ch]) {
-      const [f1, f2] = VOWEL[ch];
-      buzz(dest, t, p.robot ? 0.07 : 0.11, p.f0, f1, f2, p.robot ? 0.045 : 0.04, wave);
-      t += p.robot ? 0.075 : 0.09;
-    } else if ("szfvh".includes(ch)) {
-      noise(dest, { start: t, dur: 0.06, gain: 0.045, band: ch === "s" ? 5200 : 2200, q: 3 });
-      t += 0.05;
-    } else if ("mn".includes(ch)) {
-      buzz(dest, t, 0.07, p.f0, 280, 1400, 0.05, wave);
-      t += 0.06;
-    } else if (/[a-z]/.test(ch)) {
-      noise(dest, { start: t, dur: 0.035, gain: 0.03, band: 1400, q: 1.2 });
-      t += 0.035;
-    }
-  }
-  return Math.max(0.3, t - ctx.currentTime);
-}
-
-function chooseVoice(profile) {
-  const en = voiceList.filter((v) => /^en/i.test(v.lang));
-  const pool = (en.length ? en : voiceList).filter((v) => !/fred|albert|zarvox|trinoid|whisper|bad news|bahh|boing|bells|cellos|good news|pipe organ|junior|espeak|robot/i.test(v.name));
-  if (!pool.length) return null;
-  const female = /female|woman|samantha|victoria|zira|susan|fiona|karen|moira|tessa|aria|jenny|serena|google uk english female/i;
-  const natural = /natural|premium|enhanced|neural|samantha|daniel|alex|google us english|google uk english|aria|jenny|guy|davis|tony|serena|moira|karen|fiona|victoria|susan|zira|david|mark|george/i;
-  const ranked = pool.filter((v) => natural.test(v.name));
-  const list = ranked.length ? ranked : pool;
-  if (profile.female) return list.find((v) => female.test(v.name)) || list[0];
-  return list.find((v) => !female.test(v.name)) || list[0];
-}
-
-export function hush() {
-  speakGen++;
-  clearTimeout(voiceTimer);
-  voiceTimer = 0;
-  for (const n of voiceNodes) { try { n.stop(); } catch {} }
-  voiceNodes = [];
-  duck(false);
-  const synth = window.speechSynthesis;
-  if (synth) synth.cancel();
-}
+export function hush() {}
 
 export function say(who, text, onend) {
-  hush();
-  const gen = speakGen;
-  const profile = VOICE[who] || VOICE["~"];
-  lastSpoken = { who, text, engine: "none" };
-  const finish = () => {
-    if (gen !== speakGen) return;
-    duck(false);
-    onend?.();
-  };
-  if (muted || !text) { finish(); return; }
-  if (!ensure()) { finish(); return; }
-  refreshVoices();
-  duck(true);
-  if (profile.robot) {
-    lastSpoken = { who, text, engine: "synth" };
-    const dur = formant(who, text);
-    voiceTimer = setTimeout(finish, dur * 1000);
-    return;
-  }
-  const voice = chooseVoice(profile);
-  const synth = window.speechSynthesis;
-  if (synth && voice) {
-    lastSpoken = { who, text, engine: "speech" };
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice;
-    u.pitch = profile.pitch;
-    u.rate = profile.rate;
-    u.onend = finish;
-    u.onerror = finish;
-    synth.cancel();
-    synth.speak(u);
-    return;
-  }
-  lastSpoken = { who, text, engine: "synth" };
-  const dur = formant(who, text);
-  voiceTimer = setTimeout(finish, dur * 1000);
+  lastSpoken = { who, text, engine: "text" };
+  onend?.();
 }

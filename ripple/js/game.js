@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals } from "./world.js";
+import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
 import { ITEMS, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -104,6 +104,24 @@ const player = {
   health: 100,
   punchCool: 0,
 };
+let combo = 0, comboT = 0, missionKills = 0;
+const PUNCH_STYLES = ["jab", "cross", "hook"];
+const PUNCH_DMG = [18, 26, 38];
+function noteKill() {
+  missionKills++;
+  ui.killFlash(missionKills);
+}
+function runOver(actor, car) {
+  if (!actor || actor.state === "dead" || actor.hitCd > 0) return;
+  const sp = Math.abs(car.speed);
+  if (sp < 4) return;
+  if (!nearCarBody(actor.pos.x, actor.pos.z, 0.45, car)) return;
+  const s = Math.sign(car.speed) || 1;
+  const res = actor.hurt(Math.round(sp * 4.2), Math.sin(car.heading) * s, Math.cos(car.heading) * s);
+  actor.hitCd = 0.85;
+  if (res === "dead") noteKill();
+  if (sp > 8) { audio.sfx("crash"); camShake = Math.min(0.4, sp / 55); }
+}
 function dressPlayer() {
   const prev = player.model;
   const pos = prev.root.position.clone();
@@ -212,15 +230,28 @@ let paused = true;
 let started = false;
 let ended = false;
 const pressed = new Set();
+let mapOpen = false;
+let mapZoom = 2.6;
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Tab" || e.code === "Space") e.preventDefault();
   if (cinema.active && (e.code === "Space" || e.code === "Enter") && !e.repeat) cinema.skip();
-  if (e.code === "KeyM") toggleSound();
+  if (e.code === "KeyY") toggleSound();
+  if (e.code === "KeyM" && !e.repeat) toggleMap();
+  if (mapOpen && (e.code === "Minus" || e.code === "NumpadSubtract" || e.code === "Equal" || e.code === "NumpadAdd")) {
+    const zoomIn = e.code === "Equal" || e.code === "NumpadAdd";
+    mapZoom = Math.max(0.35, Math.min(9, mapZoom * (zoomIn ? 1.18 : 1 / 1.18)));
+    e.preventDefault();
+  }
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("wheel", (e) => {
+  if (!mapOpen) return;
+  e.preventDefault();
+  mapZoom = Math.max(0.35, Math.min(9, mapZoom * (e.deltaY > 0 ? 0.88 : 1.14)));
+}, { passive: false });
 window.addEventListener("blur", () => keys.clear());
 document.addEventListener("mousemove", (e) => {
   if (document.pointerLockElement === canvas || (e.buttons & 2)) {
@@ -256,7 +287,7 @@ function soundControl() {
   return h("button", { class: "sound-toggle " + (on ? "on" : "off"), onclick: toggleSound },
     h("span", { class: "led" }),
     h("span", {}, on ? "Sound on" : "Sound off"),
-    h("span", { class: "key" }, "M"));
+    h("span", { class: "key" }, "Y"));
 }
 
 // ---------- cutscenes ----------
@@ -480,7 +511,7 @@ const stages = {
           const p = trail.at(11 * (k + 1));
           if (!p) return;
           const dx = p.x - car.pos.x, dz = p.z - car.pos.z, d = Math.hypot(dx, dz);
-          if (d > 0.05) car.heading = lerpAngle(car.heading, Math.atan2(dx, dz), dt * 6);
+          if (d > 0.05) car.heading = lerpAngle(car.heading, p.h ?? Math.atan2(dx, dz), dt * 1.15);
           car.speed = d / Math.max(dt, 1e-3);
           car.pos.set(p.x, 0, p.z);
           car.sync(dt);
@@ -665,6 +696,10 @@ let camShake = 0;
 const camTarget = new THREE.Vector3();
 
 function updatePlayer(dt) {
+  if (comboT > 0) {
+    comboT -= dt;
+    if (comboT <= 0) combo = 0;
+  }
   if (player.car) {
     const car = player.car;
     const input = {
@@ -690,10 +725,8 @@ function updatePlayer(dt) {
       }
       car.sync(0);
     }
-    for (const p of peds) {
-      if (p.down > 0) continue;
-      if (Math.abs(car.speed) > 3 && nearCarBody(p.pos.x, p.pos.z, 0.45, car)) p.knock(car.pos);
-    }
+    for (const p of peds) runOver(p, car);
+    for (const foe of stage?.foes || []) runOver(foe, car);
     if (pressed.has("KeyE") && Math.abs(car.speed) < 6 && stage?.id !== "ride") exitCar();
     if (pressed.has("KeyH")) audio.sfx("horn");
     audio.engine(car.speed / car.topSpeed);
@@ -724,21 +757,34 @@ function updatePlayer(dt) {
   if (player.jump === 0) player.vy = 0;
 
   player.punchCool -= dt;
-  if ((pressed.has("KeyF") || pressed.has("Punch")) && player.punchCool <= 0) {
-    player.punchCool = 0.4;
-    player.model.punchT = 0.2;
+  if ((pressed.has("KeyF") || pressed.has("Punch")) && player.punchCool <= 0 && !player.car) {
+    const step = Math.min(combo, 2);
+    const style = PUNCH_STYLES[step];
+    player.model.punchStyle = style;
+    player.model.punchDur = style === "hook" ? 0.34 : style === "cross" ? 0.26 : 0.2;
+    player.model.punchT = player.model.punchDur;
+    player.punchCool = 0.36;
     const f = new THREE.Vector3(Math.sin(player.heading), 0, Math.cos(player.heading));
+    const dmg = PUNCH_DMG[step];
     let hit = false;
-    for (const foe of stage?.foes || []) {
-      if (foe.down) continue;
-      const dx = foe.pos.x - player.pos.x, dz = foe.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-      if (d < 2 && (dx * f.x + dz * f.z) / (d || 1) > 0.3) { foe.hit(player.pos); hit = true; }
+    const swing = (actor, reach) => {
+      if (!actor || actor.state === "dead") return;
+      const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+      if (d < reach && (dx * f.x + dz * f.z) / (d || 1) > 0.25) {
+        const res = actor.hurt(dmg, f.x, f.z);
+        if (res === "dead") noteKill();
+        hit = true;
+      }
+    };
+    for (const foe of stage?.foes || []) swing(foe, 2.15);
+    for (const p of peds) swing(p, 1.85);
+    if (hit) {
+      combo++;
+      comboT = 1.5;
+      ui.comboFlash(combo, style);
+      audio.sfx("punch");
+      camShake = 0.12;
     }
-    for (const p of peds) {
-      const dx = p.pos.x - player.pos.x, dz = p.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-      if (d < 1.6 && (dx * f.x + dz * f.z) / (d || 1) > 0.3) { p.knock(player.pos); hit = true; }
-    }
-    if (hit) { audio.sfx("punch"); camShake = 0.12; }
   }
 
   player.pos.y = groundHeight(player.pos.x, player.pos.z) + player.jump;
@@ -796,61 +842,131 @@ function updateCamera(dt) {
   camera.lookAt(camTarget);
 }
 
-let mmFrame = 0;
-function drawMinimap() {
-  if (mmFrame++ % 2) return;
+function toggleMap() {
+  if (!started || ended || pauseMenu || cinema.active) return;
+  mapOpen = !mapOpen;
+  ui.showMap(mapOpen);
+}
+
+function fmtDist(m) {
+  if (m >= 160) return `${(m / 1609.34).toFixed(1)} mi`;
+  return `${Math.max(1, Math.round(m * 1.0936))} yd`;
+}
+
+let routeCache = null;
+function currentRoute() {
+  const marks = (stage?.markers || []).filter((m) => m.onEnter || m.quiet);
+  if (!marks.length) return null;
   const q = player.car ? player.car.pos : player.pos;
-  const S0 = mapBase.scale, size = 200, zoom = 1.6;
-  mm.save();
-  mm.clearRect(0, 0, size, size);
-  mm.beginPath();
-  mm.arc(100, 100, 100, 0, Math.PI * 2);
-  mm.clip();
-  mm.fillStyle = "#101410";
-  mm.fillRect(0, 0, size, size);
-  const span = size / zoom;
-  mm.drawImage(mapBase.canvas, (q.x + WORLD) * S0 - span / 2, (q.z + WORLD) * S0 - span / 2, span, span, 0, 0, size, size);
-  const toMap = (p) => {
-    let x = (p.x - q.x) * S0 * zoom, z = (p.z - q.z) * S0 * zoom;
-    const d = Math.hypot(x, z);
-    const clamp = d > 88;
-    if (clamp) { x = (x / d) * 88; z = (z / d) * 88; }
-    return [100 + x, 100 + z, clamp];
-  };
-  for (const m of stage?.markers || []) {
-    if (!m.onEnter && !m.quiet) continue;
-    const [x, y, c] = toMap(m.pos);
-    mm.fillStyle = m.color === 0x777777 ? "#888" : m.color === 0x7fb8c9 ? "#7fb8c9" : "#e2b65c";
-    mm.beginPath();
-    mm.arc(x, y, c ? 5 : 6, 0, Math.PI * 2);
-    mm.fill();
-    mm.strokeStyle = "#000";
-    mm.stroke();
+  let wp = marks[0], bd = Infinity;
+  for (const m of marks) {
+    const d = (m.pos.x - q.x) ** 2 + (m.pos.z - q.z) ** 2;
+    if (d < bd) { bd = d; wp = m; }
   }
+  if (routeCache && routeCache.wp === wp && Math.hypot(routeCache.x - q.x, routeCache.z - q.z) < 12) return routeCache.route;
+  const route = roadRoute(q.x, q.z, wp.pos.x, wp.pos.z);
+  routeCache = { wp, x: q.x, z: q.z, route };
+  return route;
+}
+
+let mmFrame = 0;
+function paintNav(ctx, size, zoom, round) {
+  const q = player.car ? player.car.pos : player.pos;
+  const hd = player.car ? player.car.heading : player.heading;
+  const S0 = mapBase.scale;
+  const th = Math.PI - hd;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  if (round) ctx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
+  else ctx.rect(0, 0, size, size);
+  ctx.clip();
+  ctx.fillStyle = "#101410";
+  ctx.fillRect(0, 0, size, size);
+  ctx.translate(size / 2, size / 2);
+  ctx.rotate(th);
+  const span = size / zoom;
+  ctx.drawImage(mapBase.canvas, (q.x + WORLD) * S0 - span / 2, (q.z + WORLD) * S0 - span / 2, span, span, -size / 2, -size / 2, size, size);
+  const route = currentRoute();
+  if (route) {
+    ctx.beginPath();
+    route.points.forEach((p, i) => {
+      const x = (p.x - q.x) * zoom, y = (p.z - q.z) * zoom;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(0,0,0,0.7)";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = "#f0c14a";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  const plot = (p) => [(p.x - q.x) * zoom, (p.z - q.z) * zoom];
   for (const car of stage?.hunters || []) {
-    const [x, y] = toMap(car.pos);
-    mm.fillStyle = "#ff3a2a";
-    mm.fillRect(x - 4, y - 4, 8, 8);
+    const [x, y] = plot(car.pos);
+    ctx.fillStyle = "#ff3a2a";
+    ctx.fillRect(x - 4, y - 4, 8, 8);
   }
   for (const g of stage?.guards || []) {
-    const [x, y] = toMap(g.pos);
-    mm.fillStyle = "#ffb050";
-    mm.beginPath();
-    mm.arc(x, y, 3, 0, Math.PI * 2);
-    mm.fill();
+    const [x, y] = plot(g.pos);
+    ctx.fillStyle = "#ffb050";
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
   }
-  const hd = player.car ? player.car.heading : player.heading;
-  mm.translate(100, 100);
-  mm.rotate(-hd + Math.PI);
-  mm.fillStyle = "#fff";
-  mm.beginPath();
-  mm.moveTo(0, -8);
-  mm.lineTo(6, 6);
-  mm.lineTo(0, 3);
-  mm.lineTo(-6, 6);
-  mm.closePath();
-  mm.fill();
-  mm.restore();
+  ctx.restore();
+  const toScreen = (p) => {
+    const dx = (p.x - q.x) * zoom, dz = (p.z - q.z) * zoom;
+    const c = Math.cos(th), s = Math.sin(th);
+    return [size / 2 + dx * c + dz * s, size / 2 + -dx * s + dz * c];
+  };
+  const lim = size / 2 - (round ? 14 : 22);
+  for (const m of stage?.markers || []) {
+    if (!m.onEnter && !m.quiet) continue;
+    let [x, y] = toScreen(m.pos);
+    const ox = x - size / 2, oy = y - size / 2, d = Math.hypot(ox, oy);
+    const clamped = d > lim;
+    if (clamped) { x = size / 2 + (ox / d) * lim; y = size / 2 + (oy / d) * lim; }
+    const waypoint = route && routeCache?.wp === m;
+    ctx.fillStyle = m.color === 0x777777 ? "#888" : m.color === 0x7fb8c9 ? "#7fb8c9" : "#e2b65c";
+    ctx.beginPath();
+    ctx.arc(x, y, waypoint ? 7 : clamped ? 4 : 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = waypoint ? "#fff" : "#000";
+    ctx.lineWidth = waypoint ? 2 : 1;
+    ctx.stroke();
+    if (waypoint && route) {
+      const label = fmtDist(route.meters);
+      ctx.font = `${round ? 11 : 16}px Courier New, monospace`;
+      ctx.textBaseline = "middle";
+      const tw = ctx.measureText(label).width;
+      let tx = x + (round ? 9 : 12);
+      if (tx + tw > size - 6) tx = x - (round ? 9 : 12) - tw;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#000";
+      ctx.strokeText(label, tx, y);
+      ctx.fillStyle = "#f4efe4";
+      ctx.fillText(label, tx, y);
+    }
+  }
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.moveTo(0, -9);
+  ctx.lineTo(6, 7);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(-6, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMinimap() {
+  if (mmFrame++ % 2 === 0) paintNav(mm, 200, 1.6, true);
+  if (mapOpen) paintNav(ui.worldMapCtx(), 800, mapZoom, false);
 }
 
 function updateWorld(dt) {
@@ -860,6 +976,8 @@ function updateWorld(dt) {
     if (cinema.active && Math.abs(t.car.pos.x - q.x) + Math.abs(t.car.pos.z - q.z) > 200) { t.car.mesh.visible = false; return; }
     t.car.mesh.visible = true;
     t.update(dt, obstacles);
+    if (!t.car.mesh.visible || Math.abs(t.car.speed) < 4) return;
+    for (const p of peds) if (p.model.root.visible) runOver(p, t.car);
   });
   for (const p of peds) {
     const far = Math.abs(p.pos.x - q.x) > 160 || Math.abs(p.pos.z - q.z) > 160;
@@ -1010,6 +1128,10 @@ function missionScreen() {
 
 function begin() {
   started = true;
+  missionKills = 0;
+  combo = 0;
+  comboT = 0;
+  routeCache = null;
   if (blackSkin()) {
     S.cover = 40;
     ui.setCover(40);
@@ -1023,6 +1145,7 @@ function begin() {
 }
 
 function pause() {
+  if (mapOpen) { mapOpen = false; ui.showMap(false); }
   pauseMenu = true;
   paused = true;
   keys.clear();
@@ -1088,7 +1211,16 @@ function freeRoam() {
   lockPointer();
 }
 
-window.__ripple = { LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, openDialogue, finish, enterCar, myCar, cinema, scene, renderer, get voice() { return audio.lastSpoken; } };
+window.__ripple = {
+  LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, peds, openDialogue, finish, enterCar, myCar, cinema, scene, renderer,
+  get voice() { return audio.lastSpoken; },
+  get missionKills() { return missionKills; },
+  get mapOpen() { return mapOpen; },
+  get mapZoom() { return mapZoom; },
+  route: () => currentRoute(),
+  get paused() { return paused; },
+  set paused(v) { paused = v; },
+};
 
 Object.assign(window.__ripple, {
   keys,

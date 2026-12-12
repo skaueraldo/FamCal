@@ -1298,3 +1298,132 @@ export function minimapBase() {
   g.fill();
   return { canvas: c, scale: S };
 }
+
+let roadNodes = null;
+let roadAdj = null;
+let roadEdges = null;
+
+function buildRoadGraph() {
+  if (roadNodes) return;
+  roadNodes = [];
+  roadAdj = [];
+  roadEdges = [];
+  const add = (x, z) => {
+    const i = roadNodes.length;
+    roadNodes.push({ x, z });
+    roadAdj.push([]);
+    return i;
+  };
+  const link = (a, b) => {
+    const w = Math.hypot(roadNodes[a].x - roadNodes[b].x, roadNodes[a].z - roadNodes[b].z);
+    if (w < 0.5) return;
+    roadAdj[a].push({ to: b, w });
+    roadAdj[b].push({ to: a, w });
+    roadEdges.push([a, b, w]);
+  };
+  const id = [];
+  for (let i = 0; i <= N; i++) {
+    id[i] = [];
+    for (let j = 0; j <= N; j++) id[i][j] = add(roadCenter(i), roadCenter(j));
+  }
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    if (i < N) link(id[i][j], id[i + 1][j]);
+    if (j < N) link(id[i][j], id[i][j + 1]);
+  }
+  let prev = id[N][N / 2];
+  for (let x = HALF + 80; x < LM.rally.x - 10; x += 80) {
+    const n = add(x, 0);
+    link(prev, n);
+    prev = n;
+  }
+  link(prev, add(LM.rally.x, 0));
+  prev = id[N / 2][N];
+  for (let z = HALF + 80; z < LM.farm.z - 10; z += 80) {
+    const n = add(0, z);
+    link(prev, n);
+    prev = n;
+  }
+  link(prev, add(0, LM.farm.z));
+}
+
+function projectRoad(x, z) {
+  buildRoadGraph();
+  let best = null;
+  for (const [a, b, len] of roadEdges) {
+    const A = roadNodes[a], B = roadNodes[b];
+    const dx = B.x - A.x, dz = B.z - A.z;
+    const len2 = len * len || 1;
+    let u = ((x - A.x) * dx + (z - A.z) * dz) / len2;
+    u = Math.max(0, Math.min(1, u));
+    const px = A.x + dx * u, pz = A.z + dz * u;
+    const d = Math.hypot(x - px, z - pz);
+    if (!best || d < best.d) best = { a, b, u, px, pz, d, len };
+  }
+  return best;
+}
+
+export function roadRoute(x0, z0, x1, z1) {
+  buildRoadGraph();
+  const s = projectRoad(x0, z0);
+  const g = projectRoad(x1, z1);
+  const straight = [{ x: x0, z: z0 }, { x: x1, z: z1 }];
+  if (!s || !g) return { points: straight, meters: Math.hypot(x1 - x0, z1 - z0) };
+  const n = roadNodes.length;
+  const S = n, G = n + 1;
+  const extra = new Map();
+  const addE = (from, to, w) => {
+    if (!extra.has(from)) extra.set(from, []);
+    extra.get(from).push({ to, w });
+  };
+  const snap = (hit, virt) => {
+    addE(virt, hit.a, hit.u * hit.len);
+    addE(hit.a, virt, hit.u * hit.len);
+    addE(virt, hit.b, (1 - hit.u) * hit.len);
+    addE(hit.b, virt, (1 - hit.u) * hit.len);
+  };
+  snap(s, S);
+  snap(g, G);
+  const neigh = (i) => {
+    const base = i < n ? roadAdj[i] : [];
+    return extra.has(i) ? base.concat(extra.get(i)) : base;
+  };
+  const dist = new Float64Array(n + 2);
+  dist.fill(Infinity);
+  dist[S] = 0;
+  const prev = new Int32Array(n + 2);
+  prev.fill(-1);
+  const used = new Uint8Array(n + 2);
+  for (let k = 0; k < n + 2; k++) {
+    let u = -1, best = Infinity;
+    for (let i = 0; i < n + 2; i++) if (!used[i] && dist[i] < best) { best = dist[i]; u = i; }
+    if (u < 0) break;
+    used[u] = 1;
+    if (u === G) break;
+    for (const e of neigh(u)) {
+      const nd = dist[u] + e.w;
+      if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = u; }
+    }
+  }
+  if (!isFinite(dist[G])) return { points: straight, meters: Math.hypot(x1 - x0, z1 - z0) };
+  const chain = [];
+  for (let cur = G; cur >= 0 && chain.length < n + 4; cur = prev[cur]) {
+    chain.push(cur);
+    if (cur === S) break;
+  }
+  chain.reverse();
+  const points = [{ x: x0, z: z0 }];
+  for (const i of chain) {
+    if (i === S) points.push({ x: s.px, z: s.pz });
+    else if (i === G) points.push({ x: g.px, z: g.pz });
+    else points.push({ x: roadNodes[i].x, z: roadNodes[i].z });
+  }
+  points.push({ x: x1, z: z1 });
+  const clean = [];
+  for (const p of points) {
+    const last = clean[clean.length - 1];
+    if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 1.2) clean.push(p);
+  }
+  let meters = 0;
+  for (let i = 1; i < clean.length; i++) meters += Math.hypot(clean[i].x - clean[i - 1].x, clean[i].z - clean[i - 1].z);
+  return { points: clean, meters };
+}

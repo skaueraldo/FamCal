@@ -1,7 +1,7 @@
 // Line format: [who, text, cam?]. who "~" is an action caption, "!" a caption with a content warning bar.
 export const CAST = {
   perkins: "Perkins",
-  jarvis: "Jarvis",
+  jarvis: "Jarvis (AI assistant)",
   barnett: "Coy Barnett",
   nighthawk: "The Night Hawk",
   cyclops: "Lyle Pruitt",

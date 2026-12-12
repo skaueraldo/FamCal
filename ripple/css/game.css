@@ -18,7 +18,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.8); transition: opacity 0.6s; }
-body.in-cinema #hud, body.in-cinema #toasts { opacity: 0; }
+body.in-cinema #hud, body.in-cinema #toasts, body.in-cinema #pops, body.in-cinema #map-screen { opacity: 0; }
 #mission { position: absolute; left: 28px; top: 24px; max-width: 420px; }
 .m-title { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--warm); margin-bottom: 4px; }
 .m-obj { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: min(640px, 72vw); text-align: center; justify-items: center; font-size: 16px; line-height: 1.4; display: grid; gap: 3px; color: var(--ink); z-index: 5; }
@@ -52,6 +52,22 @@ body.in-cinema #hud, body.in-cinema #toasts { opacity: 0; }
 #menu-hint .gear svg { display: block; }
 #menu-hint kbd { min-width: 0; font-size: 12px; line-height: 1; border: 1px solid rgba(236, 230, 216, 0.55); border-bottom-width: 2px; border-radius: 4px; padding: 3px 6px 2px; background: rgba(0, 0, 0, 0.28); }
 #toasts { position: fixed; right: 30px; top: 56px; display: grid; gap: 4px; justify-items: end; z-index: 30; pointer-events: none; transition: opacity 0.4s; }
+#pops { position: fixed; left: 50%; top: 32%; width: 0; height: 0; z-index: 16; pointer-events: none; }
+.kill-pop, .combo-pop { position: absolute; left: 0; white-space: nowrap; animation: popfade 1.25s ease forwards; }
+.kill-pop { top: 0; transform: translateX(-50%); font-family: var(--serif); font-size: 68px; line-height: 0.85; color: #f4efe4; text-shadow: 0 2px 0 #000, 0 0 18px #000; text-align: center; }
+.kill-pop small { display: block; font-family: var(--type); font-size: 12px; letter-spacing: 0.24em; color: var(--warm); margin-bottom: 2px; }
+.combo-pop { top: 86px; transform: translateX(-50%); font-family: var(--type); font-size: 18px; letter-spacing: 0.18em; color: var(--warm); text-shadow: 0 1px 2px #000; }
+@keyframes popfade {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  68% { opacity: 1; }
+  100% { opacity: 0; }
+}
+#map-screen { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; background: rgba(4, 6, 4, 0.78); pointer-events: none; }
+#map-screen.hidden { display: none !important; }
+#worldmap { width: min(78vh, 86vw); height: min(78vh, 86vw); border-radius: 12px; border: 3px solid rgba(0, 0, 0, 0.8); background: #101410; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55); }
+#map-hint { position: absolute; bottom: 4vh; left: 0; right: 0; text-align: center; font-family: var(--type); font-size: 13px; letter-spacing: 0.08em; color: var(--dim); }
+#map-hint span { margin-left: 18px; color: var(--ink); }
 .toast { font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 8px #000; animation: toast 3.4s ease forwards; }
 .toast.up { color: var(--good); }
 .toast.down { color: var(--danger); }
