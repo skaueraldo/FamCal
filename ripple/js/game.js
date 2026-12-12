@@ -8,12 +8,9 @@ import * as ui from "./ui.js";
 import { h } from "./ui.js";
 
 const SKINS = [
-  { id: "fair", color: 0xf0d0b0 },
   { id: "light", color: 0xe6c0a0 },
   { id: "tan", color: 0xc9966e },
-  { id: "olive", color: 0xa67c52 },
   { id: "brown", color: 0x8d5f3e },
-  { id: "deep", color: 0x6b4428 },
   { id: "black", color: 0x2a1810 },
 ];
 const HAIR_COLORS = [
@@ -122,6 +119,16 @@ function runOver(actor, car) {
   if (res === "dead") noteKill();
   if (sp > 8) { audio.sfx("crash"); camShake = Math.min(0.4, sp / 55); }
 }
+function playerLook() {
+  const skin = SKINS.find((s) => s.id === LOOK.skin) || SKINS[0];
+  const hair = HAIR_COLORS.find((s) => s.id === LOOK.hairColor) || HAIR_COLORS[1];
+  LOOK.skin = skin.id;
+  LOOK.hairColor = hair.id;
+  return {
+    coat: 0x4f4334, pants: 0x2c2a26, hat: LOOK.hair === "short", hatColor: 0x3a2e22,
+    skin: skin.color, hair: hair.color, build: LOOK.build, hairStyle: LOOK.hair,
+  };
+}
 function dressPlayer() {
   const prev = player.model;
   const pos = prev.root.position.clone();
@@ -129,17 +136,57 @@ function dressPlayer() {
   const vis = prev.root.visible;
   scene.remove(prev.root);
   prev.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-  const skin = SKINS.find((s) => s.id === LOOK.skin).color;
-  const hair = HAIR_COLORS.find((s) => s.id === LOOK.hairColor).color;
-  player.model = makeHuman({
-    coat: 0x4f4334, pants: 0x2c2a26, hat: LOOK.hair === "short", hatColor: 0x3a2e22,
-    skin, hair, build: LOOK.build, hairStyle: LOOK.hair,
-  });
+  player.model = makeHuman(playerLook());
   player.model.root.position.copy(pos);
   player.model.root.rotation.y = rot;
   player.model.root.visible = vis;
   player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   scene.add(player.model.root);
+}
+
+const portraitCanvas = document.createElement("canvas");
+portraitCanvas.width = 320;
+portraitCanvas.height = 480;
+const portraitScene = new THREE.Scene();
+portraitScene.background = new THREE.Color(0x14161c);
+const portraitCam = new THREE.PerspectiveCamera(36, 320 / 480, 0.05, 24);
+portraitCam.position.set(0.55, 1.08, 4.2);
+portraitCam.lookAt(0, 1.02, 0);
+portraitScene.add(new THREE.AmbientLight(0xfff6ea, 1.55));
+const portraitKey = new THREE.DirectionalLight(0xfff1dc, 2.4);
+portraitKey.position.set(1.6, 3.2, 2.4);
+portraitScene.add(portraitKey);
+const portraitFill = new THREE.DirectionalLight(0x9eb4c8, 0.55);
+portraitFill.position.set(-2, 1.4, -1);
+portraitScene.add(portraitFill);
+let portraitRenderer = null;
+let portraitModel = null;
+function mountPortrait() {
+  const slot = document.getElementById("portrait-slot");
+  if (!slot) return;
+  slot.replaceChildren(portraitCanvas);
+  if (!portraitRenderer) {
+    portraitRenderer = new THREE.WebGLRenderer({ canvas: portraitCanvas, antialias: true });
+    portraitRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    portraitRenderer.setSize(320, 480, false);
+    portraitRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    portraitRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    portraitRenderer.toneMappingExposure = 1.2;
+  }
+  if (portraitModel) {
+    portraitScene.remove(portraitModel.root);
+    portraitModel.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  }
+  portraitModel = makeHuman(playerLook());
+  portraitScene.add(portraitModel.root);
+  renderPortrait(0);
+}
+function renderPortrait(dt) {
+  if (!portraitRenderer || !portraitModel || menuTab !== "look") return;
+  if (!portraitCanvas.isConnected) return;
+  portraitModel.root.rotation.y = 0.28 + Math.sin(gameTime * 0.55) * 0.7;
+  portraitModel.animate(dt, 0.35);
+  portraitRenderer.render(portraitScene, portraitCam);
 }
 dressPlayer();
 
@@ -1065,6 +1112,7 @@ function tick(dt) {
   updateCamera(dt);
   drawMinimap();
   render();
+  if (menuTab === "look" && !started) renderPortrait(dt);
 }
 
 // ---------- screens ----------
@@ -1101,16 +1149,19 @@ function startScreen() {
         h("button", { class: "tab" + (menuTab === "look" ? " on" : ""), onclick: () => { menuTab = "look"; startScreen(); } }, "Appereance")),
       menuTab === "look"
         ? h("div", { class: "look" },
-          h("div", { class: "field-label" }, "Skin"),
-          swatch(SKINS, "skin"),
-          h("div", { class: "field-label" }, "Build"),
-          chips(BUILDS, "build"),
-          h("div", { class: "field-label" }, "Hair"),
-          chips(HAIR_STYLES, "hair"),
-          swatch(HAIR_COLORS, "hairColor"))
+          h("div", { class: "portrait", id: "portrait-slot" }),
+          h("div", { class: "look-fields" },
+            h("div", { class: "field-label" }, "Skin"),
+            swatch(SKINS, "skin"),
+            h("div", { class: "field-label" }, "Build"),
+            chips(BUILDS, "build"),
+            h("div", { class: "field-label" }, "Hair"),
+            chips(HAIR_STYLES, "hair"),
+            swatch(HAIR_COLORS, "hairColor")))
         : h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
           h("span", { class: "m-name" }, "Infiltrate the KKK"),
           h("span", { class: "m-place" }, "Atlanta, 1946"))));
+  if (menuTab === "look") mountPortrait();
 }
 
 function missionScreen() {

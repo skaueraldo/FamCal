@@ -118,6 +118,9 @@ body.in-cinema #hud, body.in-cinema #toasts, body.in-cinema #pops, body.in-cinem
 .tabs { display: flex; gap: 22px; margin: 2px 0 14px; }
 .tab { border: 0; border-bottom: 1px solid transparent; background: none; padding: 2px 0 6px; cursor: pointer; font-family: var(--type); font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
 .tab.on { color: var(--ink); border-color: var(--warm); }
+.look { display: grid; grid-template-columns: 156px 1fr; gap: 22px; align-items: center; }
+.portrait { width: 156px; height: 234px; background: #14161c; border: 1px solid rgba(236, 230, 216, 0.16); overflow: hidden; }
+.portrait canvas { width: 100%; height: 100%; display: block; }
 .field-label { font-family: var(--type); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 14px; }
 .swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); cursor: pointer; }
@@ -157,6 +160,8 @@ kbd { font-family: var(--type); font-size: 13px; color: var(--ink); min-width: 9
   .compare { grid-template-columns: 1fr; }
   .controls { grid-template-columns: 1fr; }
   #overlay:has(.team-poster) .screen.menu { margin-left: 6vw; width: min(640px, calc(100% - 10vw)); }
+  .look { grid-template-columns: 120px 1fr; gap: 14px; }
+  .portrait { width: 120px; height: 180px; }
   .team-poster { height: 42vh; }
 }
 .col h3 { font-family: var(--serif); font-weight: normal; font-style: italic; margin: 0 0 10px; font-size: 22px; }
