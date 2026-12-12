@@ -297,7 +297,7 @@ export function toggleMute() {
 
 const VOICE = {
   perkins: { pitch: 0.92, rate: 0.96, f0: 118, female: false },
-  ruth: { pitch: 1.28, rate: 1.02, f0: 210, female: true, radio: true },
+  jarvis: { pitch: 0.48, rate: 0.84, f0: 86, female: false, radio: true, robot: true },
   barnett: { pitch: 0.78, rate: 0.9, f0: 96, female: false },
   earl: { pitch: 0.7, rate: 0.9, f0: 86, female: false },
   reid: { pitch: 0.9, rate: 0.94, f0: 128, female: false },
@@ -330,17 +330,17 @@ if (typeof window !== "undefined" && window.speechSynthesis) {
   window.speechSynthesis.onvoiceschanged = refreshVoices;
 }
 
-function voiceDest(radio) {
+function voiceDest(profile) {
   if (!voiceBus) {
     voiceBus = ctx.createGain();
     voiceBus.gain.value = 0.9;
     voiceBus.connect(master);
   }
-  if (!radio) return voiceBus;
+  if (!profile?.radio && !profile?.robot) return voiceBus;
   const f = ctx.createBiquadFilter();
   f.type = "bandpass";
-  f.frequency.value = 1600;
-  f.Q.value = 0.8;
+  f.frequency.value = profile?.robot ? 880 : 1600;
+  f.Q.value = profile?.robot ? 3.2 : 0.8;
   f.connect(voiceBus);
   return f;
 }
@@ -350,9 +350,9 @@ function duck(on) {
   musicBus.gain.setTargetAtTime(on ? 0.18 : 0.55, ctx.currentTime, 0.12);
 }
 
-function buzz(dest, start, dur, f0, f1, f2, gain) {
+function buzz(dest, start, dur, f0, f1, f2, gain, type = "sawtooth") {
   const o = ctx.createOscillator();
-  o.type = "sawtooth";
+  o.type = type;
   o.frequency.setValueAtTime(f0, start);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, start);
@@ -380,20 +380,21 @@ const VOWEL = { a: [730, 1600], e: [500, 1900], i: [340, 2300], o: [480, 900], u
 
 function formant(who, text) {
   const p = VOICE[who] || VOICE["~"];
-  const dest = voiceDest(p.radio);
+  const dest = voiceDest(p);
+  const wave = p.robot ? "square" : "sawtooth";
   let t = ctx.currentTime + 0.04;
   for (const ch of text.toLowerCase()) {
-    if (ch === " " ) { t += 0.07; continue; }
-    if (ch === "." || ch === "," || ch === "?" || ch === "!") { t += 0.14; continue; }
+    if (ch === " " ) { t += p.robot ? 0.05 : 0.07; continue; }
+    if (ch === "." || ch === "," || ch === "?" || ch === "!") { t += p.robot ? 0.1 : 0.14; continue; }
     if (VOWEL[ch]) {
       const [f1, f2] = VOWEL[ch];
-      buzz(dest, t, 0.1, p.f0, f1, f2, 0.07);
-      t += 0.09;
+      buzz(dest, t, p.robot ? 0.07 : 0.1, p.f0, f1, f2, p.robot ? 0.045 : 0.07, wave);
+      t += p.robot ? 0.075 : 0.09;
     } else if ("szfvh".includes(ch)) {
       noise(dest, { start: t, dur: 0.06, gain: 0.045, band: ch === "s" ? 5200 : 2200, q: 3 });
       t += 0.05;
     } else if ("mn".includes(ch)) {
-      buzz(dest, t, 0.07, p.f0, 280, 1400, 0.05);
+      buzz(dest, t, 0.07, p.f0, 280, 1400, 0.05, wave);
       t += 0.06;
     } else if (/[a-z]/.test(ch)) {
       noise(dest, { start: t, dur: 0.035, gain: 0.03, band: 1400, q: 1.2 });
@@ -408,6 +409,11 @@ function chooseVoice(profile) {
   const pool = en.length ? en : voiceList;
   if (!pool.length) return null;
   const female = /female|woman|samantha|victoria|zira|susan|fiona|karen|moira|tessa|google uk english female/i;
+  if (profile.robot) {
+    return pool.find((v) => /daniel|alex|fred|aaron|david|male|rishi|ralph|bruce|junior|google uk english male/i.test(v.name) && !female.test(v.name))
+      || pool.find((v) => !female.test(v.name))
+      || null;
+  }
   const hit = pool.find((v) => (profile.female ? female.test(v.name) : !female.test(v.name)));
   return hit || pool[0];
 }

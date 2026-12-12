@@ -1,7 +1,7 @@
 // Line format: [who, text, cam?]. who "~" is an action caption, "!" a caption with a content warning bar.
 export const CAST = {
   perkins: "Perkins",
-  ruth: "Ruth (earpiece)",
+  jarvis: "Jarvis",
   barnett: "Coy Barnett",
   nighthawk: "The Night Hawk",
   cyclops: "Lyle Pruitt",
@@ -34,17 +34,17 @@ export const nodes = {
     set: "street",
     where: "Atlanta, Georgia. April 1946",
     lines: [
-      ["ruth", "Can you hear me? Tap the earpiece twice if you can hear me.", "crane"],
-      ["ruth", "Okay. Good. You're in. Spring of '46."],
+      ["jarvis", "Can you hear me? Tap the earpiece twice if you can hear me.", "crane"],
+      ["jarvis", "Okay. Good. You're in. Spring of '46."],
       ["perkins", "Smells like coal smoke out here.", "perkins"],
-      ["ruth", "That'll be the rail yards. Listen, I've only got you for a minute."],
-      ["ruth", "Your name's John Perkins. You sell farm insurance out of Macon and you don't think much about anything."],
-      ["ruth", "The Klan's signing men up again. Black soldiers are coming home and going down to the courthouse to register, and some people in this town can't stand it."],
-      ["ruth", "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned."],
-      ["ruth", "Get inside. Find out what they're planning, write it down, and get it to people who'll do something with it."],
-      ["ruth", "And don't get caught. If they figure you out I have to pull you, and whatever you didn't finish stays that way."],
+      ["jarvis", "That'll be the rail yards. Listen, I've only got you for a minute."],
+      ["jarvis", "Your name's John Perkins. You sell farm insurance out of Macon and you don't think much about anything."],
+      ["jarvis", "The Klan's signing men up again. Black soldiers are coming home and going down to the courthouse to register, and some people in this town can't stand it."],
+      ["jarvis", "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned."],
+      ["jarvis", "Get inside. Find out what they're planning, write it down, and get it to people who'll do something with it."],
+      ["jarvis", "And don't get caught. If they figure you out I have to pull you, and whatever you didn't finish stays that way."],
       ["perkins", "Where do I start?"],
-      ["ruth", "Barber shop on the corner, Thursday after closing. Ask for Barnett. The green Ford at the curb is yours. Keys are under the mat."],
+      ["jarvis", "Barber shop on the corner, Thursday after closing. Ask for Barnett. The green Ford at the curb is yours. Keys are under the mat."],
     ],
     choices: [{ then: "recruit" }],
   },
@@ -170,17 +170,17 @@ export const nodes = {
     set: "room",
     where: "Your room on Luckie Street. Thursday night",
     lines: (s) => [
-      ["ruth", "You there?", "wide"],
+      ["jarvis", "You there?", "wide"],
       ["perkins", "Yeah."],
-      ["ruth", "I went looking for Thomas Reid in our records. Couldn't find him after this summer. That could mean anything."],
-      ["ruth", "I'm not supposed to tell you what to do."],
-      s.has("driver") ? ["ruth", "They're expecting you behind the wheel Friday. Whatever you do, they'll notice."] : ["ruth", "You've got till Friday."],
+      ["jarvis", "I went looking for Thomas Reid in our records. Couldn't find him after this summer. That could mean anything."],
+      ["jarvis", "I'm not supposed to tell you what to do."],
+      s.has("driver") ? ["jarvis", "They're expecting you behind the wheel Friday. Whatever you do, they'll notice."] : ["jarvis", "You've got till Friday."],
     ],
     choices: [
       { label: "Drive out and warn him tonight", say: "Where'd I put the keys.", then: "warn" },
       { label: "Call the police", do: (s) => s.set("calledPolice"), then: "police" },
-      { label: "Stay home Friday", after: [["ruth", "Okay."]], do: (s) => { s.set("skipped"); s.add(s.has("driver") ? -20 : -5); }, go: "k_friday_away" },
-      { label: "Ride with them", after: [["ruth", "...Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
+      { label: "Stay home Friday", after: [["jarvis", "Okay."]], do: (s) => { s.set("skipped"); s.add(s.has("driver") ? -20 : -5); }, go: "k_friday_away" },
+      { label: "Ride with them", after: [["jarvis", "...Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
     ],
   },
 
@@ -251,7 +251,7 @@ export const nodes = {
       ["!", "You get between them and the fire and pull Reid clear. His shirt is scorched. He is alive.", "save"],
       ["earl", "Perkins. You just ended yourself."],
       ["~", "He gets Mae and the kids into the trees. The men in the hoods let him go. They will not let you go."],
-      ["ruth", "Get to the car. I'm bringing you home."],
+      ["jarvis", "Get to the car. I'm bringing you home."],
     ],
     choices: [{ do: (s) => s.add(-20), finish: true }],
   },
@@ -262,7 +262,7 @@ export const nodes = {
       ["!", "They throw Thomas Reid onto the burning cross.", "pyre"],
       ["~", "Mae is screaming from the porch. The kids are at the window.", "window"],
       ["~", "You stay by the car.", "perkins"],
-      ["ruth", "John. Get out of there."],
+      ["jarvis", "John. Get out of there."],
     ],
     choices: [{ do: (s) => s.add(10), finish: true }],
   },
@@ -296,21 +296,21 @@ export const nodes = {
     lines: (s) => {
       if (s.has("intervened"))
         return [
-          ["ruth", "They're alive. All five. Spent the night in a neighbor's root cellar.", "wide"],
-          ["ruth", "How's your face?"],
+          ["jarvis", "They're alive. All five. Spent the night in a neighbor's root cellar.", "wide"],
+          ["jarvis", "How's your face?"],
           ["perkins", "Ugly."],
         ];
       if (s.has("horn"))
         return [
-          ["ruth", "He's alive. Broken arm.", "wide"],
+          ["jarvis", "He's alive. Broken arm.", "wide"],
           ["perkins", "Barnett watched me in the mirror the whole way back."],
-          ["ruth", "Then he's going to keep watching."],
+          ["jarvis", "Then he's going to keep watching."],
         ];
       return [
-        ["ruth", "Nine days in Grady Hospital. He'll live.", "wide"],
-        ["ruth", "Eleven of his neighbors went down Monday and took their names off the rolls."],
+        ["jarvis", "Nine days in Grady Hospital. He'll live.", "wide"],
+        ["jarvis", "Eleven of his neighbors went down Monday and took their names off the rolls."],
         ["perkins", "I got the plates. I got all the names."],
-        ["ruth", "Then write it down while you still remember it."],
+        ["jarvis", "Then write it down while you still remember it."],
       ];
     },
     choices: [{ finish: true }],
@@ -354,8 +354,8 @@ export const nodes = {
       ["clerk", "New York? First ten words is a dollar ten.", "wide"],
       ["perkins", "It's going to be a lot more than ten words."],
       ["~", "In June, Superman goes up against a gang in white hoods on the radio. Sixteen episodes, using the Klan's own passwords."],
-      s.has("exact") ? ["ruth", "Your cuff notes were word for word. They'll have to rewrite the whole ritual."] : ["ruth", "They'll change the passwords. The writers will just change them back."],
-      ["ruth", "Somebody in that hall knows there's a leak now. Watch behind you."],
+      s.has("exact") ? ["jarvis", "Your cuff notes were word for word. They'll have to rewrite the whole ritual."] : ["jarvis", "They'll change the passwords. The writers will just change them back."],
+      ["jarvis", "Somebody in that hall knows there's a leak now. Watch behind you."],
     ],
     choices: [{ then: "leaks" }],
   },
@@ -368,7 +368,7 @@ export const nodes = {
       ["perkins", "Found it."],
       ["hal", "Sure you did. Pearson'll run it. He runs everything."],
       ["~", "The column goes out to four hundred papers. Two patrolmen resign. Alderman Pope says he's never heard of the Klan."],
-      ["ruth", "They're going through people's houses now. Be careful."],
+      ["jarvis", "They're going through people's houses now. Be careful."],
     ],
     choices: [{ then: "leaks" }],
   },
@@ -388,14 +388,14 @@ export const nodes = {
         : [
             ["duke", "This shows they planned it in that hall. That helps me with the charter."],
           ]),
-      ["ruth", "Somebody at the Capitol talks. They'll be looking for you."],
+      ["jarvis", "Somebody at the Capitol talks. They'll be looking for you."],
     ],
     choices: [{ then: "leaks" }],
   },
 
   locked: {
     set: "here",
-    lines: (s) => [["ruth", s.lockReason || "You don't have anything they can use."]],
+    lines: (s) => [["jarvis", s.lockReason || "You don't have anything they can use."]],
     choices: [{ then: "leaks" }],
   },
 };
@@ -406,7 +406,7 @@ export function buildEnding(s, exposed) {
   let title, verdict;
   if (exposed) {
     title = "Burned";
-    verdict = "They figured out who it was. Ruth got you out with about ten minutes to spare.";
+    verdict = "They figured out who it was. Jarvis got you out with about ten minutes to spare.";
   } else if (s.has("burned")) {
     title = "The Fire";
     verdict = "They threw him on it. You watched.";

@@ -566,7 +566,7 @@ const stages = {
       title: "Get It Out",
       objective: [
         ...lines,
-        "When you're done, Ruth can pull you out from the *park* in the northwest corner.",
+        "When you're done, Jarvis can pull you out from the *park* in the northwest corner.",
         leaksDone ? `*${leaksDone > 1 ? leaksDone + " cars are" : "A car is"} out looking for you.* Don't let them box you in.` : "Every leak puts them closer to you.",
       ],
       markers,

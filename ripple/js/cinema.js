@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { nodes, CAST } from "./story.js";
 import { buildSet } from "./sets.js";
 
-const VOICES = new Set(["ruth", "sergeant"]);
+const VOICES = new Set(["jarvis", "sergeant"]);
 const TYPE_CPS = 28;
 const HOLD_TIME = 1.7;
 const ease = (t) => t * t * (3 - 2 * t);
