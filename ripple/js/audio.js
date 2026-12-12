@@ -296,21 +296,21 @@ export function toggleMute() {
 }
 
 const VOICE = {
-  perkins: { pitch: 0.92, rate: 0.96, f0: 118, female: false },
+  perkins: { pitch: 1.0, rate: 0.98, f0: 124, female: false },
   jarvis: { pitch: 0.48, rate: 0.84, f0: 86, female: false, radio: true, robot: true },
-  barnett: { pitch: 0.78, rate: 0.9, f0: 96, female: false },
-  earl: { pitch: 0.7, rate: 0.9, f0: 86, female: false },
-  reid: { pitch: 0.9, rate: 0.94, f0: 128, female: false },
-  mae: { pitch: 1.38, rate: 1.0, f0: 225, female: true },
-  sergeant: { pitch: 0.68, rate: 0.88, f0: 90, female: false },
-  cyclops: { pitch: 0.76, rate: 0.9, f0: 100, female: false },
-  nighthawk: { pitch: 0.66, rate: 0.86, f0: 82, female: false },
-  secretary: { pitch: 1.08, rate: 1.04, f0: 150, female: false },
-  clerk: { pitch: 1.0, rate: 1.0, f0: 140, female: false },
-  hal: { pitch: 0.94, rate: 1.0, f0: 124, female: false },
-  duke: { pitch: 0.84, rate: 0.92, f0: 108, female: false },
-  "~": { pitch: 0.88, rate: 0.93, f0: 112, female: false },
-  "!": { pitch: 0.82, rate: 0.9, f0: 104, female: false },
+  barnett: { pitch: 0.92, rate: 0.94, f0: 108, female: false },
+  earl: { pitch: 0.88, rate: 0.96, f0: 102, female: false },
+  reid: { pitch: 1.02, rate: 0.98, f0: 132, female: false },
+  mae: { pitch: 1.12, rate: 1.0, f0: 210, female: true },
+  sergeant: { pitch: 0.9, rate: 0.95, f0: 100, female: false },
+  cyclops: { pitch: 0.9, rate: 0.94, f0: 112, female: false },
+  nighthawk: { pitch: 0.86, rate: 0.92, f0: 96, female: false },
+  secretary: { pitch: 1.04, rate: 1.0, f0: 146, female: false },
+  clerk: { pitch: 1.0, rate: 1.0, f0: 136, female: false },
+  hal: { pitch: 0.98, rate: 1.0, f0: 128, female: false },
+  duke: { pitch: 0.94, rate: 0.96, f0: 116, female: false },
+  "~": { pitch: 0.98, rate: 0.97, f0: 120, female: false },
+  "!": { pitch: 0.96, rate: 0.96, f0: 114, female: false },
 };
 
 let voiceList = [];
@@ -381,14 +381,14 @@ const VOWEL = { a: [730, 1600], e: [500, 1900], i: [340, 2300], o: [480, 900], u
 function formant(who, text) {
   const p = VOICE[who] || VOICE["~"];
   const dest = voiceDest(p);
-  const wave = p.robot ? "square" : "sawtooth";
+  const wave = p.robot ? "square" : "triangle";
   let t = ctx.currentTime + 0.04;
   for (const ch of text.toLowerCase()) {
     if (ch === " " ) { t += p.robot ? 0.05 : 0.07; continue; }
     if (ch === "." || ch === "," || ch === "?" || ch === "!") { t += p.robot ? 0.1 : 0.14; continue; }
     if (VOWEL[ch]) {
       const [f1, f2] = VOWEL[ch];
-      buzz(dest, t, p.robot ? 0.07 : 0.1, p.f0, f1, f2, p.robot ? 0.045 : 0.07, wave);
+      buzz(dest, t, p.robot ? 0.07 : 0.11, p.f0, f1, f2, p.robot ? 0.045 : 0.04, wave);
       t += p.robot ? 0.075 : 0.09;
     } else if ("szfvh".includes(ch)) {
       noise(dest, { start: t, dur: 0.06, gain: 0.045, band: ch === "s" ? 5200 : 2200, q: 3 });
@@ -406,16 +406,14 @@ function formant(who, text) {
 
 function chooseVoice(profile) {
   const en = voiceList.filter((v) => /^en/i.test(v.lang));
-  const pool = en.length ? en : voiceList;
+  const pool = (en.length ? en : voiceList).filter((v) => !/fred|albert|zarvox|trinoid|whisper|bad news|bahh|boing|bells|cellos|good news|pipe organ|junior|espeak|robot/i.test(v.name));
   if (!pool.length) return null;
-  const female = /female|woman|samantha|victoria|zira|susan|fiona|karen|moira|tessa|google uk english female/i;
-  if (profile.robot) {
-    return pool.find((v) => /daniel|alex|fred|aaron|david|male|rishi|ralph|bruce|junior|google uk english male/i.test(v.name) && !female.test(v.name))
-      || pool.find((v) => !female.test(v.name))
-      || null;
-  }
-  const hit = pool.find((v) => (profile.female ? female.test(v.name) : !female.test(v.name)));
-  return hit || pool[0];
+  const female = /female|woman|samantha|victoria|zira|susan|fiona|karen|moira|tessa|aria|jenny|serena|google uk english female/i;
+  const natural = /natural|premium|enhanced|neural|samantha|daniel|alex|google us english|google uk english|aria|jenny|guy|davis|tony|serena|moira|karen|fiona|victoria|susan|zira|david|mark|george/i;
+  const ranked = pool.filter((v) => natural.test(v.name));
+  const list = ranked.length ? ranked : pool;
+  if (profile.female) return list.find((v) => female.test(v.name)) || list[0];
+  return list.find((v) => !female.test(v.name)) || list[0];
 }
 
 export function hush() {
@@ -443,6 +441,12 @@ export function say(who, text, onend) {
   if (!ensure()) { finish(); return; }
   refreshVoices();
   duck(true);
+  if (profile.robot) {
+    lastSpoken = { who, text, engine: "synth" };
+    const dur = formant(who, text);
+    voiceTimer = setTimeout(finish, dur * 1000);
+    return;
+  }
   const voice = chooseVoice(profile);
   const synth = window.speechSynthesis;
   if (synth && voice) {

@@ -641,15 +641,90 @@ function buildRadioTower(scene, x, z, h) {
 
 function buildKlavernLot(scene, c) {
   const crate = new THREE.MeshLambertMaterial({ color: 0x5a4630 });
-  const spots = [[-20, 10, 4, 3, 3], [-6, 22, 6, 3, 2.5], [4, 6, 3, 3, 3], [26, 26, 3, 6, 3], [-26, 28, 3, 3, 2]];
+  const canvas = [0xc2b498, 0xa89878, 0x8d8a6e];
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xffb15a });
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(58, 32), new THREE.MeshLambertMaterial({ color: 0x3e382f }));
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.set(c.x, 0.24, c.z + 16);
+  scene.add(pad);
+
+  const tent = (dx, dz, yaw, color) => {
+    const g = new THREE.Group();
+    const cloth = new THREE.MeshLambertMaterial({ color });
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.45, 3.1), cloth);
+    side.position.set(-1.7, 0.75, 0);
+    const sideR = side.clone();
+    sideR.position.x = 1.7;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.45, 0.08), cloth);
+    back.position.set(0, 0.75, -1.5);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.35, 1.25, 4), cloth);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.05, 1, 0.82);
+    roof.position.y = 2.05;
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.05, 2.1), glowMat);
+    glow.position.set(0, 0.6, -0.15);
+    const light = new THREE.PointLight(0xffa24a, 10, 12, 2);
+    light.position.set(0, 1.35, 0.2);
+    g.add(side, sideR, back, roof, glow, light);
+    g.position.set(c.x + dx, 0, c.z + dz);
+    g.rotation.y = yaw;
+    scene.add(g);
+    addBox(c.x + dx - 1.7, c.x + dx + 1.7, c.z + dz - 1.55, c.z + dz + 1.55);
+  };
+  tent(-18, 12, 0.4, canvas[0]);
+  tent(16, 11, -0.5, canvas[1]);
+  tent(-22, 24, 0.15, canvas[2]);
+  tent(20, 23, Math.PI - 0.2, canvas[0]);
+  tent(-8, 27, 0.9, canvas[1]);
+
+  for (const dx of [-26, -16, -6, 6, 16, 26]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), glowMat);
+    win.position.set(c.x + dx, 4.4, c.z - 1.82);
+    scene.add(win);
+  }
+  const porch = new THREE.PointLight(0xffb060, 26, 18, 1.8);
+  porch.position.set(c.x, 3.2, c.z + 1.5);
+  scene.add(porch);
+
+  const spots = [[-24, 16, 2.4, 1.6, 1.3], [24, 15, 2.2, 1.5, 1.5], [10, 26, 2.8, 1.4, 1.2]];
   for (const [dx, dz, w, d, h] of spots) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), crate);
-    b.position.set(c.x + dx, h / 2 + 0.2, c.z + dz);
+    b.position.set(c.x + dx, h / 2 + 0.24, c.z + dz);
     scene.add(b);
     addBox(c.x + dx - w / 2, c.x + dx + w / 2, c.z + dz - d / 2, c.z + dz + d / 2);
   }
-  const lamp = new THREE.PointLight(0xffb060, 40, 40, 1.6);
-  lamp.position.set(c.x, 8, c.z + 2);
+
+  const wood = new THREE.MeshLambertMaterial({ color: 0x4a3b2c });
+  const post = (x, z) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 0.16), wood);
+    p.position.set(x, 0.7, z);
+    scene.add(p);
+    circles.push({ x, z, r: 0.18 });
+  };
+  const x0 = c.x - 28, x1 = c.x + 28, z0 = c.z + 6, z1 = c.z + 31;
+  for (let x = x0; x <= x1; x += 3.2) {
+    if (Math.abs(x - c.x) < 3.2) continue;
+    post(x, z0);
+    post(x, z1);
+  }
+  for (let z = z0 + 3.2; z < z1; z += 3.2) {
+    post(x0, z);
+    post(x1, z);
+  }
+  const rail = (x, z, len, alongX) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(alongX ? len : 0.1, 0.1, alongX ? 0.1 : len), wood);
+    m.position.set(x, 0.85, z);
+    scene.add(m);
+  };
+  rail(c.x - 15.5, z0, 25, true);
+  rail(c.x + 15.5, z0, 25, true);
+  rail(c.x - 15.5, z1, 25, true);
+  rail(c.x + 15.5, z1, 25, true);
+  rail(x0, c.z + 18.5, 22, false);
+  rail(x1, c.z + 18.5, 22, false);
+
+  const lamp = new THREE.PointLight(0xffb060, 18, 24, 1.6);
+  lamp.position.set(c.x, 5.5, c.z + 16);
   scene.add(lamp);
 }
 
