@@ -90,7 +90,7 @@ body.in-cinema #hud, body.in-cinema #toasts { opacity: 0; }
 #overlay:has(.team-poster) { background: linear-gradient(90deg, #07080c 0 22%, rgba(7, 8, 12, 0.9) 34%, rgba(7, 8, 12, 0.28) 48%, rgba(7, 8, 12, 0) 62%); }
 #overlay:has(.team-poster) .screen h1 { font-size: clamp(40px, 4.6vw, 64px); }
 .team-poster { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #090b10; }
-.team-poster img { position: absolute; left: 0; top: 0; height: 100%; width: 100%; object-fit: cover; object-position: center 30%; }
+.team-poster img { position: absolute; left: -14%; top: -4%; height: 112%; width: 114%; object-fit: cover; object-position: center center; }
 .screen { position: relative; z-index: 1; width: min(860px, 100%); }
 .screen.menu { width: min(380px, 100%); }
 .screen .eyebrow { font-family: var(--type); font-size: 14px; color: var(--dim); }
@@ -139,7 +139,7 @@ kbd { font-family: var(--type); font-size: 13px; color: var(--ink); min-width: 9
   .compare { grid-template-columns: 1fr; }
   .controls { grid-template-columns: 1fr; }
   #overlay:has(.team-poster) { align-items: end; padding-bottom: 5vh; background: linear-gradient(180deg, rgba(6, 7, 10, 0.15) 0%, rgba(6, 7, 10, 0.55) 34%, rgba(6, 7, 10, 0.92) 58%); }
-  .team-poster img { width: 100%; height: 52%; object-position: center 22%; }
+  .team-poster img { left: 0; top: 0; width: 100%; height: 52%; object-position: 40% 22%; }
 }
 .col h3 { font-family: var(--serif); font-weight: normal; font-style: italic; margin: 0 0 10px; font-size: 22px; }
 .col.yours h3 { color: var(--warm); }
