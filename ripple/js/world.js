@@ -52,6 +52,38 @@ export const colliders = [];
 export const circles = [];
 const tracks = [];
 const plots = [];
+const fields = [
+  { x: 560, z: 175, w: 150, d: 95, kind: "cotton", step: 3.6 },
+  { x: 730, z: -155, w: 150, d: 85, kind: "corn", step: 3.6 },
+  { x: -770, z: 165, w: 150, d: 95, kind: "cotton", step: 3.6 },
+  { x: 290, z: -650, w: 170, d: 120, kind: "corn", step: 3.8 },
+  { x: -155, z: 740, w: 200, d: 320, kind: "corn", step: 5.2 },
+  { x: 165, z: 760, w: 190, d: 280, kind: "cotton", step: 5.2 },
+  { x: -180, z: 1100, w: 200, d: 140, kind: "corn", step: 4.2 },
+  { x: 230, z: 1120, w: 180, d: 120, kind: "cotton", step: 4.2 },
+  { x: -620, z: -900, w: 200, d: 150, kind: "corn", step: 4.4 },
+  { x: 720, z: 500, w: 180, d: 140, kind: "cotton", step: 4.2 },
+];
+const clearings = [
+  { x: 566, z: 70, r: 38 },
+  { x: 714, z: -64, r: 36 },
+  { x: -782, z: 60, r: 38 },
+  { x: 290, z: -494, r: 34 },
+  { x: 838, z: 142, r: 30 },
+  { x: -250, z: 500, r: 34 },
+  { x: 270, z: 530, r: 34 },
+  { x: 48, z: 985, r: 58 },
+];
+
+function onFarmland(x, z) {
+  for (const f of fields) {
+    if (Math.abs(x - f.x) <= f.w / 2 + 6 && Math.abs(z - f.z) <= f.d / 2 + 6) return true;
+  }
+  for (const c of clearings) {
+    if (Math.hypot(x - c.x, z - c.z) < c.r) return true;
+  }
+  return false;
+}
 
 export function onTrack(x, z) {
   if (Math.abs(x) <= HALF + 8 && Math.abs(z) <= HALF + 8) return true;
@@ -374,12 +406,13 @@ export function buildWorld(scene) {
     if (Math.abs(x) < 14 && z > HALF && z < LM.farm.z + 30) continue;
     if (Math.hypot(x - LM.mountain.x, z - LM.mountain.z) < 200) continue;
     if (Math.hypot(x - LM.rally.x, z - LM.rally.z) < 70) continue;
-    if (Math.hypot(x - LM.farmHouse.x, z - LM.farmHouse.z) < 45) continue;
+    if (onFarmland(x, z)) continue;
     treeSpots.push({ x, z });
   }
   buildTrees(scene);
   buildLamps(scene, lampSpots);
   buildSignals(scene);
+  buildCityDetails(scene);
   buildMountain(scene);
   buildFarm(scene);
   buildPhone(scene);
@@ -696,7 +729,11 @@ function buildCountryside(scene) {
   function crop(list, x, z, w, d, step) {
     plots.push({ x, z, w, d, kind: list === corn ? "corn" : "cotton" });
     for (let ix = -w / 2; ix <= w / 2; ix += step)
-      for (let iz = -d / 2; iz <= d / 2; iz += step) list.push(x + ix, z + iz);
+      for (let iz = -d / 2; iz <= d / 2; iz += step) {
+        const px = x + ix, pz = z + iz;
+        if (onTrack(px, pz)) continue;
+        list.push(px, pz);
+      }
   }
   function house(x, z, w, h, d, mat) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -769,25 +806,44 @@ function buildCountryside(scene) {
   barn(592, 66);
   silo(568, 82);
   yard(566, 70, 40, 32);
-  crop(cotton, 560, 112, 48, 22, 3.4);
 
   house(688, -56, 8, 4.8, 6.5, white);
   barn(742, -60);
   silo(716, -76);
   yard(714, -64, 38, 30);
-  crop(corn, 720, -104, 42, 24, 3.2);
 
   house(-760, 52, 9, 5, 7, wood);
   barn(-804, 58);
   silo(-778, 74);
   yard(-782, 60, 42, 32);
-  crop(cotton, -770, 104, 46, 22, 3.4);
 
   house(268, -490, 8, 5, 7, white);
   barn(314, -496);
   silo(290, -478);
   yard(290, -494, 36, 28);
-  crop(corn, 280, -560, 40, 26, 3.2);
+
+  house(-250, 500, 9, 5, 7, wood);
+  barn(-292, 508);
+  silo(-268, 522);
+  yard(-270, 506, 42, 32);
+  track(-125, 500, 230, 8);
+  track(-190, 545, 8, 90);
+
+  house(270, 530, 9, 5, 7, white);
+  barn(312, 538);
+  silo(292, 554);
+  yard(290, 536, 42, 32);
+  track(130, 530, 240, 8);
+  track(200, 575, 8, 90);
+
+  const soilCorn = new THREE.MeshLambertMaterial({ color: 0x5a4828 });
+  const soilCotton = new THREE.MeshLambertMaterial({ color: 0x6d654c });
+  for (const f of fields) {
+    const soil = batched(new THREE.PlaneGeometry(f.w, f.d), f.kind === "corn" ? soilCorn : soilCotton);
+    soil.rotation.x = -Math.PI / 2;
+    soil.position.set(f.x, 0.028, f.z);
+    crop(f.kind === "corn" ? corn : cotton, f.x, f.z, f.w, f.d, f.step);
+  }
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 11, 6), dark);
   pole.position.set(236, 5.5, -470);
   scene.add(pole);
@@ -886,6 +942,156 @@ function buildCountryside(scene) {
   };
   plant(cotton, new THREE.SphereGeometry(0.45, 6, 5), new THREE.MeshLambertMaterial({ color: 0xe4dcc8 }), 0.45);
   plant(corn, new THREE.CylinderGeometry(0.12, 0.28, 1.5, 5), new THREE.MeshLambertMaterial({ color: 0xd2b15a }), 0.75);
+}
+
+function buildCityDetails(scene) {
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xd5d0c4 });
+  const iron = new THREE.MeshLambertMaterial({ color: 0x2c3036 });
+  const benchMat = new THREE.MeshLambertMaterial({ color: 0x5c4636 });
+  const headMat = new THREE.MeshLambertMaterial({ color: 0xd8d2c6 });
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const stripes = [];
+  const nStripe = 5;
+  const gap = 0.72;
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      const x = roadCenter(i);
+      const z = roadCenter(j);
+      const arm = ROAD / 2 + 1.15;
+      for (let k = 0; k < nStripe; k++) {
+        const o = (k - (nStripe - 1) / 2) * gap;
+        stripes.push(x, z + arm + o, ROAD - 2.4, 0.34);
+        stripes.push(x, z - arm - o, ROAD - 2.4, 0.34);
+        stripes.push(x + arm + o, z, 0.34, ROAD - 2.4);
+        stripes.push(x - arm - o, z, 0.34, ROAD - 2.4);
+      }
+    }
+  }
+  const paint = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.02, 1), stripeMat, stripes.length / 4);
+  for (let i = 0; i < stripes.length; i += 4) {
+    m4.compose(new THREE.Vector3(stripes[i], 0.06, stripes[i + 1]), q, new THREE.Vector3(stripes[i + 2], 1, stripes[i + 3]));
+    paint.setMatrixAt(i / 4, m4);
+  }
+  scene.add(paint);
+
+  const holes = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) holes.push(roadCenter(i), roadCenter(j));
+  const holeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.72, 0.72, 0.04, 10), iron, holes.length / 2);
+  for (let i = 0; i < holes.length; i += 2) {
+    m4.makeTranslation(holes[i], 0.05, holes[i + 1]);
+    holeMesh.setMatrixAt(i / 2, m4);
+  }
+  scene.add(holeMesh);
+
+  const hydrants = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const c = blockCenter(i, j);
+    hydrants.push(c.x - BLOCK / 2 + 1.7, c.z - BLOCK / 2 + 1.7);
+  }
+  const hydrantBody = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.18, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x9c2a24 }), hydrants.length / 2);
+  const hydrantCap = new THREE.InstancedMesh(new THREE.SphereGeometry(0.18, 8, 6), headMat, hydrants.length / 2);
+  for (let i = 0; i < hydrants.length; i += 2) {
+    m4.makeTranslation(hydrants[i], 0.45, hydrants[i + 1]);
+    hydrantBody.setMatrixAt(i / 2, m4);
+    m4.makeTranslation(hydrants[i], 0.86, hydrants[i + 1]);
+    hydrantCap.setMatrixAt(i / 2, m4);
+    circles.push({ x: hydrants[i], z: hydrants[i + 1], r: 0.26 });
+  }
+  scene.add(hydrantBody, hydrantCap);
+
+  const cans = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if ((i + j) % 2 || special[`${i},${j}`] === "forest") continue;
+    const c = blockCenter(i, j);
+    const x = c.x;
+    const z = c.z - BLOCK / 2 + 2.1;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.48), benchMat);
+    seat.position.set(x, 0.48, z);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.42, 0.08), benchMat);
+    back.position.set(x, 0.72, z + 0.2);
+    scene.add(seat, back);
+    circles.push({ x, z, r: 0.5 });
+    cans.push(x + 1.35, z);
+  }
+  if (cans.length) {
+    const canMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.2, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x3a3e36 }), cans.length / 2);
+    for (let i = 0; i < cans.length; i += 2) {
+      m4.makeTranslation(cans[i], 0.4, cans[i + 1]);
+      canMesh.setMatrixAt(i / 2, m4);
+      circles.push({ x: cans[i], z: cans[i + 1], r: 0.24 });
+    }
+    scene.add(canMesh);
+  }
+
+  const mail = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if ((i + j) % 2) continue;
+    const c = blockCenter(i, j);
+    mail.push(c.x + BLOCK / 2 - 1.8, c.z + BLOCK / 2 - 1.8);
+  }
+  const mailPost = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 1.05, 0.08), iron, mail.length / 2);
+  const mailBox = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.26, 0.26), new THREE.MeshLambertMaterial({ color: 0x2f4f6f }), mail.length / 2);
+  for (let i = 0; i < mail.length; i += 2) {
+    m4.makeTranslation(mail[i], 0.55, mail[i + 1]);
+    mailPost.setMatrixAt(i / 2, m4);
+    m4.makeTranslation(mail[i], 1.02, mail[i + 1]);
+    mailBox.setMatrixAt(i / 2, m4);
+    circles.push({ x: mail[i], z: mail[i + 1], r: 0.2 });
+  }
+  scene.add(mailPost, mailBox);
+
+  const meters = [];
+  for (const k of [2, 4, 6]) {
+    const x = roadCenter(k) + ROAD / 2 + 1.2;
+    for (let j = 0; j < N; j += 2) {
+      for (let z = roadCenter(j) + 14; z < roadCenter(j + 1) - 12; z += 16) meters.push(x, z);
+    }
+  }
+  const meterPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 1.1, 6), iron, meters.length / 2);
+  const meterHead = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.26, 0.12), headMat, meters.length / 2);
+  for (let i = 0; i < meters.length; i += 2) {
+    m4.makeTranslation(meters[i], 0.65, meters[i + 1]);
+    meterPost.setMatrixAt(i / 2, m4);
+    m4.makeTranslation(meters[i], 1.15, meters[i + 1]);
+    meterHead.setMatrixAt(i / 2, m4);
+    circles.push({ x: meters[i], z: meters[i + 1], r: 0.14 });
+  }
+  scene.add(meterPost, meterHead);
+
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x2f5c4e });
+  const glassMat = new THREE.MeshPhongMaterial({ color: 0x9bb8c4, transparent: true, opacity: 0.35 });
+  for (const [i, j] of [[1, 2], [3, 5], [6, 3], [2, 6], [4, 1], [5, 6], [0, 3], [7, 4]]) {
+    const c = blockCenter(i, j);
+    const x = c.x + BLOCK / 2 - 2.6;
+    const z = c.z;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 3.1), roofMat);
+    roof.position.set(x, 2.45, z);
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.2, 2.8), glassMat);
+    pane.position.set(x + 0.45, 1.7, z);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.45, 6), iron);
+    pole.position.set(x - 0.45, 1.22, z - 1.25);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.06), headMat);
+    sign.position.set(x - 0.45, 2.3, z - 1.25);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.4), benchMat);
+    bench.position.set(x, 0.48, z);
+    scene.add(roof, pane, pole, sign, bench);
+    circles.push({ x: x - 0.45, z: z - 1.25, r: 0.18 });
+    circles.push({ x, z, r: 0.4 });
+  }
+
+  const signs = [];
+  for (let i = 0; i <= N; i += 2) for (let j = 0; j <= N; j += 2) signs.push(roadCenter(i) + ROAD / 2 + 1.5, roadCenter(j) + ROAD / 2 + 1.5);
+  const signPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), iron, signs.length / 2);
+  const blade = new THREE.InstancedMesh(new THREE.BoxGeometry(1.05, 0.16, 0.05), headMat, signs.length / 2);
+  for (let i = 0; i < signs.length; i += 2) {
+    m4.makeTranslation(signs[i], 1.25, signs[i + 1]);
+    signPost.setMatrixAt(i / 2, m4);
+    m4.makeTranslation(signs[i] + 0.12, 2.4, signs[i + 1]);
+    blade.setMatrixAt(i / 2, m4);
+    circles.push({ x: signs[i], z: signs[i + 1], r: 0.16 });
+  }
+  scene.add(signPost, blade);
 }
 
 export function groundHeight(x, z) {

@@ -253,7 +253,13 @@ export function makeCarMesh(color, type = "sedan") {
     body.position.set(0, 0.52, 0);
     const cabin = box(1.7, 0.32, 1.5, glass);
     cabin.position.set(0, 0.82, -0.2);
-    g.add(body, cabin);
+    const wing = box(1.95, 0.05, 0.32, paint);
+    wing.position.set(0, 1.02, -1.85);
+    const strutL = box(0.05, 0.22, 0.05, black);
+    strutL.position.set(-0.7, 0.88, -1.85);
+    const strutR = strutL.clone();
+    strutR.position.x = 0.7;
+    g.add(body, cabin, wing, strutL, strutR);
     addWheels(g, [[-0.95, 1.4, true], [0.95, 1.4, true], [-0.95, -1.4, false], [0.95, -1.4, false]], 0.36, 0.32);
     return g;
   }
@@ -381,6 +387,10 @@ export class Car {
     this.steer = 0;
     this.radius = BODY_R;
     this.kind = "parked";
+    const tops = { supercar: 68, sedan: 30, pickup: 27, van: 23, tractor: 12 };
+    const accels = { supercar: 36, sedan: 13, pickup: 11, van: 9, tractor: 5 };
+    this.topSpeed = tops[type] || 30;
+    this.accel = accels[type] || 13;
     this.color = color;
     this.mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(this.mesh);
@@ -391,13 +401,14 @@ export class Car {
   }
   drive(dt, { throttle = 0, brake = 0, steer = 0, handbrake = false }, maxSpeed = 30) {
     const rough = offroad(this.pos.x, this.pos.z);
-    if (throttle > 0) this.speed += (this.speed < 0 ? 20 : 13) * throttle * dt;
+    if (throttle > 0) this.speed += (this.speed < 0 ? 22 : this.accel) * throttle * dt;
     if (brake > 0) this.speed -= (this.speed > 0.5 ? 24 : 8) * brake * dt;
     if (!throttle && !brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 3 * dt);
     this.speed -= this.speed * (rough ? 0.9 : 0.12) * dt;
     if (handbrake) this.speed *= 1 - 2.2 * dt;
     this.speed = Math.max(-9, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
-    const maxSteer = 0.62 / (1 + Math.abs(this.speed) / 14);
+    const sport = this.type === "supercar";
+    const maxSteer = (sport ? 0.78 : 0.62) / (1 + Math.abs(this.speed) / (sport ? 26 : 14));
     this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 8);
     this.heading += (this.steer * this.speed * dt) / 2.9 * (handbrake ? 1.6 : 1);
     const f = this.forward();
@@ -518,17 +529,19 @@ export class Traffic {
     if (!this.active) return;
     const car = this.car;
     const f = car.forward();
+    const fast = car.type === "supercar";
+    const look = fast ? 20 : 9;
     let clear = true;
     for (const o of obstacles) {
       if (o === car.pos) continue;
       const dx = o.x - car.pos.x, dz = o.z - car.pos.z;
       const ahead = dx * f.x + dz * f.z;
       const side = Math.abs(dx * f.z - dz * f.x);
-      if (ahead > 0 && ahead < 9 && side < 2.6) { clear = false; break; }
+      if (ahead > 0 && ahead < look && side < (fast ? 3.1 : 2.6)) { clear = false; break; }
     }
     if (redLight(car.pos.x, car.pos.z, car.heading)) clear = false;
-    const target = clear ? 9 : 0;
-    this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), (clear ? 4 : 18) * dt);
+    const target = clear ? (fast ? 26 : 9) : 0;
+    this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), (clear ? (fast ? 12 : 4) : 18) * dt);
     this.t += this.speed * dt;
     this.place();
     car.speed = this.speed;

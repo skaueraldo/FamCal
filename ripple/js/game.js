@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, N, WORLD, HALF, tickSignals } from "./world.js";
+import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
 import { ITEMS, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -132,9 +132,11 @@ const peds = [];
 const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2, "sedan");
 cars.push(myCar);
 const cityType = () => { const n = rand(); return n < 0.58 ? "sedan" : n < 0.78 ? "pickup" : n < 0.92 ? "van" : "sedan"; };
+const SUPER_COLORS = [0xc8102e, 0xf4f4f4, 0xe2b00a, 0x14171c, 0x1d4e89, 0xc5ccd4];
 for (let k = 0; k < 16; k++) {
   const i = Math.floor(rand() * N), j = Math.floor(rand() * N);
-  const car = new Car(scene, CAR_COLORS[k % CAR_COLORS.length], 0, 0, 0, cityType());
+  const fast = k % 4 === 0;
+  const car = new Car(scene, fast ? SUPER_COLORS[k % SUPER_COLORS.length] : CAR_COLORS[k % CAR_COLORS.length], 0, 0, 0, fast ? "supercar" : cityType());
   cars.push(car);
   traffic.push(new Traffic(car, i, j, rand));
 }
@@ -143,8 +145,15 @@ for (let k = 0; k < 8; k++) {
   const side = rand() < 0.5 ? 1 : -1;
   cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2, cityType()));
 }
-cars.push(new Car(scene, 0x8a3030, HALF - 30, -HALF + 18, Math.PI / 2, "supercar"));
-cars.push(new Car(scene, 0xd9d3c4, -HALF + 24, HALF - 40, 0, "supercar"));
+const superSpots = [
+  [HALF - 30, -HALF + 18, Math.PI / 2, 0xc8102e],
+  [-HALF + 24, HALF - 40, 0, 0xf4f4f4],
+  [roadCenter(2) + 4.2, roadCenter(4) + 18, 0, 0xe2b00a],
+  [roadCenter(6) - 4.2, roadCenter(3) - 16, Math.PI, 0x14171c],
+  [roadCenter(5) + 4.2, roadCenter(7) - 14, 0, 0x1d4e89],
+  [roadCenter(1) - 4.2, roadCenter(2) + 20, Math.PI, 0xc5ccd4],
+];
+for (const [x, z, heading, color] of superSpots) cars.push(new Car(scene, color, x, z, heading, "supercar"));
 cars.push(new Car(scene, 0x3e6a34, 16, HALF + 90, 0, "tractor"));
 cars.push(new Car(scene, 0xc4a24a, HALF + 140, 8, Math.PI / 2, "tractor"));
 for (let k = 0; k < 58; k++) peds.push(new Ped(scene, Math.floor(rand() * N), Math.floor(rand() * N), rand));
@@ -664,7 +673,7 @@ function updatePlayer(dt) {
       steer: (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) - (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0),
       handbrake: keys.has("Space"),
     };
-    const impact = car.drive(dt, input, 30);
+    const impact = car.drive(dt, input, car.topSpeed);
     if (impact > 5) { audio.sfx("crash"); camShake = Math.min(0.5, impact / 40); }
     for (const o of cars) {
       if (o === car) continue;
@@ -687,7 +696,7 @@ function updatePlayer(dt) {
     }
     if (pressed.has("KeyE") && Math.abs(car.speed) < 6 && stage?.id !== "ride") exitCar();
     if (pressed.has("KeyH")) audio.sfx("horn");
-    audio.engine(car.speed / 30);
+    audio.engine(car.speed / car.topSpeed);
     ui.speed(car.speed);
     ui.prompt(null);
     return;

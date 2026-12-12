@@ -62,7 +62,6 @@ export const nodes = {
     ],
     choices: [
       { label: "Talk about your uncle", say: "My uncle rode with you boys back in '24. He'd want me in.", do: (s) => s.add(10), go: "k_recruit2" },
-      { label: "Talk about the changes", say: "Things are moving too fast around here. Somebody's got to slow it down.", do: (s) => s.add(5), go: "k_recruit2" },
       { label: "Ask which judge", say: "Which judge?", do: (s) => { s.add(-15); s.set("askedPolice"); }, go: "k_recruit2" },
     ],
   },
@@ -179,7 +178,6 @@ export const nodes = {
     choices: [
       { label: "Drive out and warn him tonight", say: "Where'd I put the keys.", then: "warn" },
       { label: "Call the police", do: (s) => s.set("calledPolice"), then: "police" },
-      { label: "Stay home Friday", after: [["jarvis", "Okay."]], do: (s) => { s.set("skipped"); s.add(s.has("driver") ? -20 : -5); }, go: "k_friday_away" },
       { label: "Ride with them", after: [["jarvis", "...Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
     ],
   },
