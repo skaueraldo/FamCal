@@ -897,7 +897,7 @@ function startScreen() {
   ui.overlay(
     h("div", { class: "screen menu" },
       h("h1", {}, "Alter History"),
-      h("div", { class: "tag" }, "You can't stop all of it. You can stop some of it."),
+      h("div", { class: "tag" }, "Change history how you like."),
       h("div", { class: "menu-label" }, "Missions"),
       h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
         h("span", { class: "m-name" }, "Infiltrate the KKK"),
