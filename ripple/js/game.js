@@ -895,13 +895,22 @@ function tick(dt) {
 function startScreen() {
   ui.hideHud(true);
   ui.overlay(
-    h("div", { class: "screen" },
-      h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
-      h("h1", {}, "Ripple"),
+    h("div", { class: "screen menu" },
+      h("h1", {}, "Alter History"),
       h("div", { class: "tag" }, "You can't stop all of it. You can stop some of it."),
-      h("div", { class: "mission-card" },
-        h("b", {}, "Infiltrate the KKK"),
-        h("span", { style: "color:var(--dim);font-size:15px;line-height:1.55;display:block" }, "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned. You're John Perkins, an insurance man nobody looks at twice.")),
+      h("div", { class: "menu-label" }, "Missions"),
+      h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
+        h("span", { class: "m-name" }, "Infiltrate the KKK"),
+        h("span", { class: "m-place" }, "Atlanta, 1946"))));
+}
+
+function missionScreen() {
+  ui.overlay(
+    h("div", { class: "screen" },
+      h("button", { class: "btn back", onclick: startScreen }, "Missions"),
+      h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
+      h("h2", {}, "Infiltrate the KKK"),
+      h("p", { class: "brief" }, "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned. You're John Perkins, an insurance man nobody looks at twice."),
       h("div", { class: "note" }, "This story has racist violence in it: a cross burning, and a man thrown on the fire if you don't stop it. Slurs are left out. Built on real events, with some people and details made up."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
