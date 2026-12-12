@@ -18,6 +18,9 @@ const special = {
   "1,5": "paper",
   "0,7": "park",
   "4,6": "park",
+  "0,4": "forest",
+  "7,1": "forest",
+  "2,6": "forest",
 };
 
 function bc(i, j, dx = 0, dz = 0) {
@@ -47,6 +50,19 @@ export const LM = {
 
 export const colliders = [];
 export const circles = [];
+const tracks = [];
+const plots = [];
+
+export function onTrack(x, z) {
+  if (Math.abs(x) <= HALF + 8 && Math.abs(z) <= HALF + 8) return true;
+  if (Math.abs(z) < 7 && x > HALF && x < LM.rally.x + 40) return true;
+  if (Math.abs(x) < 7 && z > HALF && z < LM.farm.z + 12) return true;
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i];
+    if (x >= t.minX && x <= t.maxX && z >= t.minZ && z <= t.maxZ) return true;
+  }
+  return false;
+}
 
 function addBox(minX, maxX, minZ, maxZ) {
   colliders.push({ minX, maxX, minZ, maxZ });
@@ -100,48 +116,6 @@ function facadeTextures(seed) {
         }
   });
   return { map, emissive };
-}
-
-const MURALS = {
-  "3,3,-17,17": { src: "img/kirk.jpg", name: "Kirk", side: 1, w: 14, d: 14, h: 14 },
-  "3,3,17,17": { src: "img/epstein.jpg", name: "Epstein", side: -1, w: 14, d: 14, h: 14 },
-  "3,3,-17,-17": { src: "img/hitler.jpg", name: "Hitler", side: 0, w: 16, d: 12, h: 14, shift: 9, px: 2 },
-  "3,3,17,-17": { src: "img/indigenous.jpg", name: "Indigenous people", side: 0, w: 16, d: 12, h: 14, shift: -9, px: -2 },
-};
-
-function muralMaterial(src, name) {
-  const mat = new THREE.MeshLambertMaterial({ color: 0x2a241c, emissive: 0xffffff, emissiveIntensity: 0.72 });
-  const img = new Image();
-  img.onload = () => {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 768;
-    const g = c.getContext("2d");
-    g.fillStyle = "#1a1612";
-    g.fillRect(0, 0, 512, 768);
-    const dw = 512;
-    const dh = 688;
-    const scale = Math.max(dw / img.width, dh / img.height);
-    const sw = dw / scale;
-    const sh = dh / scale;
-    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 0, 0, dw, dh);
-    g.fillStyle = "rgba(12,10,8,0.88)";
-    g.fillRect(0, 688, 512, 80);
-    g.font = name.length > 12 ? "600 34px Georgia, serif" : "600 46px Georgia, serif";
-    g.fillStyle = "#f3ead8";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(name, 256, 728);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    mat.map = tex;
-    mat.emissiveMap = tex;
-    mat.color.set(0xffffff);
-    mat.needsUpdate = true;
-  };
-  img.src = src;
-  return mat;
 }
 
 function labelSprite(text, color = "#f3ead8") {
@@ -297,10 +271,10 @@ export function buildWorld(scene) {
       walk.position.set(c.x, 0.1, c.z);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) lampSpots.push({ x: c.x + sx * 33, z: c.z + sz * 33 });
 
-      if (kind === "park") {
-        const grass = batched(new THREE.BoxGeometry(BLOCK - 8, 0.25, BLOCK - 8), new THREE.MeshLambertMaterial({ color: 0x23361f }));
+      if (kind === "park" || kind === "forest") {
+        const grass = batched(new THREE.BoxGeometry(BLOCK - 6, 0.25, BLOCK - 6), new THREE.MeshLambertMaterial({ color: kind === "forest" ? 0x1b2c18 : 0x23361f }));
         grass.position.set(c.x, 0.12, c.z);
-        for (let t = 0; t < 14; t++) treeSpots.push({ x: c.x + (r() - 0.5) * 54, z: c.z + (r() - 0.5) * 54 });
+        plantStand(c.x, c.z, kind === "forest" ? 64 : 42, 27, true, r);
         continue;
       }
       if (kind === "capitol") {
@@ -312,7 +286,6 @@ export function buildWorld(scene) {
       const lots = [[-17, -17], [17, -17], [-17, 17], [17, 17]];
       lots.forEach(([lx, lz], li) => {
         if (kind === "klavern" && lz > 0) return;
-        const mural = MURALS[`${i},${j},${lx},${lz}`];
         let w = 30, d = 30;
         let hgt = 8 + r() * 16;
         const centerness = 1 - Math.hypot(c.x, c.z) / (HALF * 1.2);
@@ -321,7 +294,7 @@ export function buildWorld(scene) {
         if (kind === "klavern" && lx < 0) { w = 64; hgt = 11; }
         if (kind === "klavern" && lx > 0) return;
         if (kind === "radio" && lx < 0 && lz < 0) hgt = 14;
-        let x = kind === "klavern" ? c.x : c.x + lx;
+        const x = kind === "klavern" ? c.x : c.x + lx;
         const z = c.z + lz;
         let style = "block";
         const forced = (kind === "barber" && lz < 0 && lx < 0) || (kind === "klavern" && lx < 0) || (kind === "radio" && lx < 0 && lz < 0);
@@ -335,7 +308,6 @@ export function buildWorld(scene) {
         if (style === "house") { w = 15 + r() * 6; d = 13 + r() * 4; hgt = 6 + r() * 2.2; }
         if (style === "cafe") { w = 18; d = 13; hgt = 6.5; }
         if (style === "store") { w = 20 + r() * 8; d = 15; hgt = 8 + r() * 3; }
-        if (mural) { style = "office"; w = mural.w; d = mural.d; hgt = mural.h; x += mural.shift || 0; }
         const palette = { house: [0xc4b49a, 0x9aafb0, 0xb7c4a1, 0xd2c3a4, 0xa67b62], store: [0xc17a62, 0x8e6a52, 0xb9a48a], cafe: [0xd2b48c, 0xc4a070], office: [0x8e97a3, 0xa7b0b8, 0x6f7c8a], block: tints };
         const tint = kind === "klavern" ? 0x5a4a3e : palette[style][Math.floor(r() * palette[style].length)];
         const f = facades[Math.floor(r() * facades.length)];
@@ -354,16 +326,6 @@ export function buildWorld(scene) {
         b.castShadow = true;
         b.receiveShadow = true;
         scene.add(b);
-        if (mural) {
-          const poster = new THREE.Mesh(new THREE.PlaneGeometry(mural.side === 0 ? 8 : 7.4, 10.4), muralMaterial(mural.src, mural.name));
-          if (mural.side === 0) {
-            poster.position.set(x + (mural.px || 0), 5.6, z + d / 2 + 0.16);
-          } else {
-            poster.position.set(x + mural.side * (w / 2 + 0.16), 5.2, z + 2.4);
-            poster.rotation.y = mural.side === 1 ? Math.PI / 2 : -Math.PI / 2;
-          }
-          scene.add(poster);
-        }
         addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
         if (style === "house") {
           const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.62, 2.5, 4), new THREE.MeshLambertMaterial({ color: r() < 0.5 ? 0x6e4034 : 0x3e4c58 }));
@@ -404,6 +366,7 @@ export function buildWorld(scene) {
       if (kind === "paper") labels.push(["The Atlanta Daily Ledger", c.x + 34, 30, c.z]);
     }
 
+  addCountryTrees(r);
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
     if (Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30) continue;
@@ -420,6 +383,7 @@ export function buildWorld(scene) {
   buildMountain(scene);
   buildFarm(scene);
   buildPhone(scene);
+  buildCountryside(scene);
 
   labels.push(["Stone Mountain", LM.mountain.x - 120, 70, LM.mountain.z]);
   labels.push(["Reid farm", LM.farmHouse.x, 14, LM.farmHouse.z]);
@@ -430,23 +394,55 @@ export function buildWorld(scene) {
     scene.add(s);
   }
 
-  const W = WORLD;
-  addBox(-W - 50, W + 50, -W - 50, -W);
-  addBox(-W - 50, W + 50, W, W + 50);
-  addBox(-W - 50, -W, -W - 50, W + 50);
-  addBox(W, W + 50, -W - 50, W + 50);
   flushBatches(scene);
 }
 
 const treeSpots = [];
 
+function onRoad(x, z) {
+  const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
+  const lz = ((z + HALF) % PITCH + PITCH) % PITCH;
+  return lx < ROAD / 2 + 1 || lx > PITCH - ROAD / 2 - 1 || lz < ROAD / 2 + 1 || lz > PITCH - ROAD / 2 - 1;
+}
+
+function plantStand(cx, cz, count, spread, big, r) {
+  let n = 0, guard = 0;
+  while (n < count && guard < count * 12) {
+    guard++;
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * spread;
+    const x = cx + Math.cos(a) * d;
+    const z = cz + Math.sin(a) * d;
+    if (onRoad(x, z)) continue;
+    treeSpots.push({ x, z, big });
+    n++;
+  }
+}
+
+function addCountryTrees(r) {
+  const edge = WORLD * 1.1 - 30;
+  for (let i = 0; i < 120; i++) {
+    const a = (i / 120) * Math.PI * 2;
+    const x = Math.cos(a) * edge, z = Math.sin(a) * edge;
+    if (Math.abs(z) < 18 && Math.abs(x) > HALF) continue;
+    if (Math.abs(x) < 18 && z > HALF) continue;
+    treeSpots.push({ x, z });
+  }
+  for (const [gx, gz] of [[-980, 420], [240, -980], [-620, -980], [1080, 460], [-1100, -280]]) plantStand(gx, gz, 28, 36, false, r);
+  for (const [cx, cz] of [[-480, -640], [400, 820]]) {
+    for (let i = 0; i < 7; i++)
+      for (let j = 0; j < 5; j++)
+        treeSpots.push({ x: cx + (i - 3) * 6.5, z: cz + (j - 2) * 6.5 });
+  }
+}
+
 function buildTrees(scene) {
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 0.35, 3, 6), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }), treeSpots.length);
-  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(2.4, 6.5, 7), new THREE.MeshLambertMaterial({ color: 0x1f3a22, flatShading: true }), treeSpots.length);
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.42, 3.4, 6), new THREE.MeshLambertMaterial({ color: 0x6a5040 }), treeSpots.length);
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 7.2, 7), new THREE.MeshLambertMaterial({ color: 0x3e6a3a, flatShading: true }), treeSpots.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   treeSpots.forEach((t, i) => {
-    const s = 0.8 + ((i * 37) % 10) / 15;
+    const s = t.big ? 1.35 + ((i * 17) % 10) / 7 : 0.8 + ((i * 37) % 10) / 15;
     m.compose(new THREE.Vector3(t.x, 1.5 * s, t.z), q, new THREE.Vector3(s, s, s));
     trunk.setMatrixAt(i, m);
     m.compose(new THREE.Vector3(t.x, 5.5 * s, t.z), q, new THREE.Vector3(s, s, s));
@@ -479,8 +475,11 @@ function buildSignals(scene) {
       const ew = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), signalEW);
       ew.position.set(0, 3.65, 0.85);
       g.add(pole, arm, ns, ew);
-      g.position.set(x + 5.5, 0, z + 5.5);
+      const out = ROAD / 2 + 2.6;
+      g.position.set(x + out, 0, z + out);
+      g.rotation.y = -Math.PI * 0.75;
       scene.add(g);
+      circles.push({ x: x + out, z: z + out, r: 0.22 });
       signals.push({ x, z });
     }
 }
@@ -528,6 +527,7 @@ function buildLamps(scene, spots) {
     bulb.setMatrixAt(i, m);
     m.makeTranslation(s.x, 0.23, s.z);
     pool.setMatrixAt(i, m);
+    circles.push({ x: s.x, z: s.z, r: 0.2 });
   });
   scene.add(pole, bulb, pool);
   scene.userData.lamps = { pole, bulb, pool, spots };
@@ -574,6 +574,7 @@ function buildBarber(scene, x, z) {
   });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 12), new THREE.MeshBasicMaterial({ map: tex }));
   pole.position.set(x + 4, 2.4, z - 15.6);
+  circles.push({ x: x + 4, z: z - 15.6, r: 0.28 });
   pole.userData.spin = true;
   scene.add(pole);
   scene.userData.barberPole = pole;
@@ -624,7 +625,7 @@ function buildMountain(scene) {
   m.scale.set(1, 0.48, 0.8);
   m.position.set(LM.mountain.x, 0, LM.mountain.z);
   scene.add(m);
-  circles.push({ x: LM.mountain.x, z: LM.mountain.z, r: 150 });
+  circles.push({ x: LM.mountain.x, z: LM.mountain.z, r: 180, rx: 178, rz: 142 });
 }
 
 function buildFarm(scene) {
@@ -661,6 +662,7 @@ function buildFarm(scene) {
   const rail = new THREE.Mesh(new THREE.BoxGeometry(60, 0.12, 0.12), fence);
   rail.position.set(x, 1, z - 18);
   scene.add(rail);
+  addBox(x - 30, x + 29.5, z - 18.2, z - 17.8);
 }
 
 function buildPhone(scene) {
@@ -671,12 +673,243 @@ function buildPhone(scene) {
   addBox(x - 0.7, x + 0.7, z - 0.7, z + 0.7);
 }
 
+function buildCountryside(scene) {
+  const wood = new THREE.MeshLambertMaterial({ color: 0xc4b59a });
+  const barnMat = new THREE.MeshLambertMaterial({ color: 0x7c342c });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x3a332c });
+  const white = new THREE.MeshLambertMaterial({ color: 0xd9d3c4 });
+  const siloMat = new THREE.MeshLambertMaterial({ color: 0xc8c2b4 });
+  const fenceMat = new THREE.MeshLambertMaterial({ color: 0x6a5844 });
+  const trackMat = new THREE.MeshLambertMaterial({ color: 0x5c4a34 });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xe7c27a });
+  const bankMat = new THREE.MeshLambertMaterial({ color: 0x2a3324 });
+  const cotton = [];
+  const corn = [];
+  const posts = [];
+
+  function track(x, z, w, d) {
+    const m = batched(new THREE.PlaneGeometry(w, d), trackMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.035, z);
+    tracks.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  }
+  function crop(list, x, z, w, d, step) {
+    plots.push({ x, z, w, d, kind: list === corn ? "corn" : "cotton" });
+    for (let ix = -w / 2; ix <= w / 2; ix += step)
+      for (let iz = -d / 2; iz <= d / 2; iz += step) list.push(x + ix, z + iz);
+  }
+  function house(x, z, w, h, d, mat) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    b.position.set(x, h / 2, z);
+    scene.add(b);
+    addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.62, 2.4, 4), dark);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(x, h + 1.1, z);
+    scene.add(roof);
+    for (const dx of [-w * 0.28, w * 0.28]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.05), winMat);
+      win.position.set(x + dx, h * 0.55, z - d / 2 - 0.04);
+      scene.add(win);
+    }
+  }
+  function barn(x, z) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(16, 7, 10), barnMat);
+    b.position.set(x, 3.5, z);
+    scene.add(b);
+    addBox(x - 8, x + 8, z - 5, z + 5);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(17, 0.45, 11), dark);
+    roof.position.set(x, 7.2, z);
+    scene.add(roof);
+    const door = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.2), new THREE.MeshLambertMaterial({ color: 0x2a2118 }));
+    door.position.set(x, 2.2, z - 5.06);
+    scene.add(door);
+  }
+  function silo(x, z) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.8, 10, 10), siloMat);
+    s.position.set(x, 5, z);
+    scene.add(s);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.05, 2.2, 10), dark);
+    cap.position.set(x, 11, z);
+    scene.add(cap);
+    circles.push({ x, z, r: 1.85 });
+  }
+  function rail(x1, z1, x2, z2) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.14, 0.14), fenceMat);
+    m.position.set((x1 + x2) / 2, 0.85, (z1 + z2) / 2);
+    m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    scene.add(m);
+    const pad = 0.2;
+    addBox(Math.min(x1, x2) - pad, Math.max(x1, x2) + pad, Math.min(z1, z2) - pad, Math.max(z1, z2) + pad);
+    const n = Math.max(2, Math.round(len / 4));
+    for (let i = 0; i <= n; i++) posts.push(x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n);
+  }
+  function yard(x, z, w, d) {
+    const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2, g = 4.5;
+    rail(x0, z0, x - g, z0);
+    rail(x + g, z0, x1, z0);
+    rail(x0, z1, x1, z1);
+    rail(x0, z0, x0, z1);
+    rail(x1, z0, x1, z1);
+  }
+  function shed(x, z) {
+    house(x, z, 7, 4.2, 5.5, wood);
+  }
+
+  track(-772, 0, 856, 11);
+  track(200, -622, 9, 556);
+  track(175, 780, 330, 8);
+  track(566, 34, 7, 52);
+  track(714, -42, 7, 68);
+  track(-782, 28, 7, 44);
+  track(810, 52, 8, 88);
+
+  house(540, 62, 9, 5, 7, wood);
+  barn(592, 66);
+  silo(568, 82);
+  yard(566, 70, 40, 32);
+  crop(cotton, 560, 112, 48, 22, 3.4);
+
+  house(688, -56, 8, 4.8, 6.5, white);
+  barn(742, -60);
+  silo(716, -76);
+  yard(714, -64, 38, 30);
+  crop(corn, 720, -104, 42, 24, 3.2);
+
+  house(-760, 52, 9, 5, 7, wood);
+  barn(-804, 58);
+  silo(-778, 74);
+  yard(-782, 60, 42, 32);
+  crop(cotton, -770, 104, 46, 22, 3.4);
+
+  house(268, -490, 8, 5, 7, white);
+  barn(314, -496);
+  silo(290, -478);
+  yard(290, -494, 36, 28);
+  crop(corn, 280, -560, 40, 26, 3.2);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 11, 6), dark);
+  pole.position.set(236, 5.5, -470);
+  scene.add(pole);
+  circles.push({ x: 236, z: -470, r: 0.35 });
+  for (const a of [0, Math.PI / 2]) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 7), white);
+    blade.position.set(236, 10.2, -470);
+    blade.rotation.x = a;
+    scene.add(blade);
+  }
+
+  house(455, 24, 7, 4, 5, white);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(10, 0.18, 6), barnMat);
+  canopy.position.set(455, 3.3, 16);
+  scene.add(canopy);
+  for (const dx of [-3.2, 3.2]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), dark);
+    col.position.set(455 + dx, 1.6, 16);
+    scene.add(col);
+    circles.push({ x: 455 + dx, z: 16, r: 0.2 });
+  }
+  for (const dx of [-1.6, 1.6]) {
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.4), barnMat);
+    pump.position.set(455 + dx, 0.7, 15.2);
+    scene.add(pump);
+    addBox(455 + dx - 0.3, 455 + dx + 0.3, 15, 15.5);
+  }
+
+  house(785, 112, 10, 4.6, 7, wood);
+  house(760, 158, 8, 5, 6.5, white);
+  house(900, 154, 8, 4.8, 6.5, wood);
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 16), white);
+  nave.position.set(838, 3.5, 142);
+  scene.add(nave);
+  addBox(834, 842, 134, 150);
+  const steeple = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8, 2.4), white);
+  steeple.position.set(838, 9, 136);
+  scene.add(steeple);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4, 4), dark);
+  spire.position.set(838, 15, 136);
+  scene.add(spire);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 3.2), winMat);
+  glass.position.set(838, 3.4, 133.9);
+  scene.add(glass);
+  for (let i = 0; i < 8; i++) {
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.7, 0.16), siloMat);
+    stone.position.set(868 + (i % 4) * 2.2, 0.4, 116 + Math.floor(i / 4) * 2.4);
+    scene.add(stone);
+  }
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 10), siloMat);
+  tank.position.set(912, 9, 96);
+  scene.add(tank);
+  for (const dx of [-0.7, 0.7]) for (const dz of [-0.7, 0.7]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 8, 5), dark);
+    leg.position.set(912 + dx, 4, 96 + dz);
+    scene.add(leg);
+  }
+  circles.push({ x: 912, z: 96, r: 1.3 });
+
+  shed(-470, -600);
+  shed(450, 800);
+
+  for (const [x, z] of [[-790, 78], [-748, 86], [214, -470], [560, 86]]) {
+    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.1, 8), new THREE.MeshLambertMaterial({ color: 0xc6a15a }));
+    bale.rotation.z = Math.PI / 2;
+    bale.position.set(x, 0.7, z);
+    scene.add(bale);
+  }
+
+  const edge = WORLD * 1.1 - 4;
+  const span = edge * 2 + 8;
+  for (const [x, z, w, d] of [[0, -edge, span, 8], [0, edge, span, 8], [-edge, 0, 8, span], [edge, 0, 8, span]]) {
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), bankMat);
+    bank.position.set(x, 1.1, z);
+    scene.add(bank);
+    addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  }
+
+  const m4 = new THREE.Matrix4();
+  if (posts.length) {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1.25, 0.16), fenceMat, posts.length / 2);
+    for (let i = 0; i < posts.length; i += 2) {
+      m4.makeTranslation(posts[i], 0.62, posts[i + 1]);
+      mesh.setMatrixAt(i / 2, m4);
+    }
+    scene.add(mesh);
+  }
+  const plant = (list, geo, mat, y) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length / 2);
+    for (let i = 0; i < list.length; i += 2) {
+      m4.makeTranslation(list[i], y, list[i + 1]);
+      mesh.setMatrixAt(i / 2, m4);
+    }
+    scene.add(mesh);
+  };
+  plant(cotton, new THREE.SphereGeometry(0.45, 6, 5), new THREE.MeshLambertMaterial({ color: 0xe4dcc8 }), 0.45);
+  plant(corn, new THREE.CylinderGeometry(0.12, 0.28, 1.5, 5), new THREE.MeshLambertMaterial({ color: 0xd2b15a }), 0.75);
+}
+
 export function groundHeight(x, z) {
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return 0;
   const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
   const lz = ((z + HALF) % PITCH + PITCH) % PITCH;
   const inBlock = (v) => v > ROAD / 2 && v < PITCH - ROAD / 2;
   return inBlock(lx) && inBlock(lz) ? 0.2 : 0;
+}
+
+export function resolveCapsule(pos, heading, radius, reach) {
+  const fx = Math.sin(heading), fz = Math.cos(heading);
+  const x0 = pos.x, z0 = pos.z;
+  let px = 0, pz = 0, hit = false;
+  for (const s of [reach, 0, -reach]) {
+    const p = { x: x0 + px + fx * s, z: z0 + pz + fz * s };
+    const beforeX = p.x, beforeZ = p.z;
+    if (resolveCircle(p, radius)) hit = true;
+    px += p.x - beforeX;
+    pz += p.z - beforeZ;
+  }
+  pos.x = x0 + px;
+  pos.z = z0 + pz;
+  return { hit, x: px, z: pz };
 }
 
 export function resolveCircle(pos, radius) {
@@ -703,6 +936,18 @@ export function resolveCircle(pos, radius) {
   }
   for (const c of circles) {
     const dx = pos.x - c.x, dz = pos.z - c.z;
+    if (c.rx) {
+      const ex = c.rx + radius, ez = c.rz + radius;
+      if (Math.abs(dx) > ex || Math.abs(dz) > ez) continue;
+      const nx = dx / ex, nz = dz / ez;
+      const d = Math.hypot(nx, nz);
+      if (d < 1 && d > 1e-4) {
+        pos.x = c.x + (nx / d) * ex;
+        pos.z = c.z + (nz / d) * ez;
+        hit = true;
+      }
+      continue;
+    }
     if (Math.abs(dx) > c.r + radius || Math.abs(dz) > c.r + radius) continue;
     const d = Math.hypot(dx, dz);
     if (d < c.r + radius && d > 1e-4) {
@@ -752,13 +997,19 @@ export function minimapBase() {
     for (let j = 0; j < N; j++) {
       const b = blockCenter(i, j);
       const kind = special[`${i},${j}`];
-      g.fillStyle = kind === "park" ? "#2c4426" : "#6b675f";
+      g.fillStyle = kind === "forest" ? "#1a331c" : kind === "park" ? "#2c4426" : "#6b675f";
       g.fillRect(tx(b.x - BLOCK / 2), tx(b.z - BLOCK / 2), BLOCK * S, BLOCK * S);
     }
   g.fillStyle = "#8a8070";
   for (const b of colliders) {
     if (b.maxX - b.minX > 200 || b.maxZ - b.minZ > 200) continue;
     g.fillRect(tx(b.minX), tx(b.minZ), (b.maxX - b.minX) * S, (b.maxZ - b.minZ) * S);
+  }
+  g.fillStyle = "#6a542c";
+  for (const t of tracks) g.fillRect(tx(t.minX), tx(t.minZ), (t.maxX - t.minX) * S, (t.maxZ - t.minZ) * S);
+  for (const p of plots) {
+    g.fillStyle = p.kind === "corn" ? "#6a6230" : "#3f5340";
+    g.fillRect(tx(p.x - p.w / 2), tx(p.z - p.d / 2), p.w * S, p.d * S);
   }
   g.fillStyle = "#4a4b50";
   g.beginPath();

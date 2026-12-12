@@ -194,7 +194,10 @@ export function createCinema(ctx) {
       }
     }
 
-    if (set) animateActors(dt);
+    if (set) {
+      animateActors(dt);
+      set.tick?.(dt);
+    }
     if (shotCam) {
       shotT += dt;
       const k = ease(Math.min(1, shotT / shotDur));

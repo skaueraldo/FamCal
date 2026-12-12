@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, N, WORLD, HALF, tickSignals } from "./world.js";
-import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle } from "./actors.js";
+import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
 import { ITEMS, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
 import * as audio from "./audio.js";
@@ -235,10 +235,19 @@ document.addEventListener("pointerlockchange", () => {
   if (document.pointerLockElement !== canvas && started && !paused && !ended && !cinema.active) pause();
 });
 
+let pauseMenu = false;
 function toggleSound() {
   audio.unlock();
   const m = audio.toggleMute();
   ui.toast(m ? "Sound off" : "Sound on");
+  if (pauseMenu) pause();
+}
+function soundControl() {
+  const on = !audio.isMuted();
+  return h("button", { class: "sound-toggle " + (on ? "on" : "off"), onclick: toggleSound },
+    h("span", { class: "led" }),
+    h("span", {}, on ? "Sound on" : "Sound off"),
+    h("span", { class: "key" }, "M"));
 }
 
 // ---------- cutscenes ----------
@@ -447,7 +456,7 @@ const stages = {
     });
     return {
       title: "Friday",
-      objective: ["You're driving. Take them down the *south county road* to the *Reid place*.", "Two cars behind you."],
+      objective: ["Drive with the *KKCars* to the bonfire.", "Stay on the *south county road*. They follow you."],
       markers: [{ pos: LM.farm, r: 14, onEnter: () => { if (player.car !== lead) return false; openDialogue("k_ride"); } }],
       update(dt) {
         const last = trail.pts[trail.pts.length - 1];
@@ -470,7 +479,7 @@ const stages = {
         const out = player.car !== lead;
         if (out !== this.out) {
           this.out = out;
-          ui.setMission("Friday", out ? ["Earl's yelling at you to get back in the car."] : this.objective);
+          ui.setMission("Friday", out ? ["Get back in. The *KKCars* are waiting on you."] : this.objective);
         }
       },
       cleanup: () => {
@@ -659,18 +668,22 @@ function updatePlayer(dt) {
     if (impact > 5) { audio.sfx("crash"); camShake = Math.min(0.5, impact / 40); }
     for (const o of cars) {
       if (o === car) continue;
-      const dx = car.pos.x - o.pos.x, dz = car.pos.z - o.pos.z, d = Math.hypot(dx, dz);
-      if (d < 4 && d > 0.01) {
-        car.pos.x = o.pos.x + (dx / d) * 4;
-        car.pos.z = o.pos.z + (dz / d) * 4;
-        if (Math.abs(car.speed) > 5) { audio.sfx("crash"); camShake = 0.3; }
+      const sep = separateCars(car, o);
+      if (!sep) continue;
+      car.pos.x += sep.nx * sep.overlap;
+      car.pos.z += sep.nz * sep.overlap;
+      const vx = Math.sin(car.heading) * car.speed;
+      const vz = Math.cos(car.heading) * car.speed;
+      if (-(vx * sep.nx + vz * sep.nz) > 4) {
+        audio.sfx("crash");
+        camShake = 0.3;
         car.speed *= -0.3;
-        car.sync(0);
       }
+      car.sync(0);
     }
     for (const p of peds) {
       if (p.down > 0) continue;
-      if (Math.hypot(p.pos.x - car.pos.x, p.pos.z - car.pos.z) < 2.2 && Math.abs(car.speed) > 3) p.knock(car.pos);
+      if (Math.abs(car.speed) > 3 && nearCarBody(p.pos.x, p.pos.z, 0.45, car)) p.knock(car.pos);
     }
     if (pressed.has("KeyE") && Math.abs(car.speed) < 6 && stage?.id !== "ride") exitCar();
     if (pressed.has("KeyH")) audio.sfx("horn");
@@ -695,13 +708,7 @@ function updatePlayer(dt) {
     player.pos.addScaledVector(mv, speed * dt);
   }
   resolveCircle(player.pos, 0.35);
-  for (const c of cars) {
-    const dx = player.pos.x - c.pos.x, dz = player.pos.z - c.pos.z, d = Math.hypot(dx, dz);
-    if (d < 2.3 && d > 0.01) {
-      player.pos.x = c.pos.x + (dx / d) * 2.3;
-      player.pos.z = c.pos.z + (dz / d) * 2.3;
-    }
-  }
+  for (const c of cars) separateFromCar(player.pos, 0.35, c);
   if (pressed.has("Space") && player.jump <= 0.001) player.vy = 5.2;
   player.vy -= 15 * dt;
   player.jump = Math.max(0, player.jump + player.vy * dt);
@@ -957,6 +964,8 @@ function chips(list, key) {
 function startScreen() {
   ui.hideHud(true);
   ui.overlay(
+    h("div", { class: "team-poster", "aria-hidden": "true" },
+      h("img", { src: "img/team-poster.jpg", alt: "" })),
     h("div", { class: "screen menu" },
       h("h1", {}, "Alter History"),
       h("div", { class: "tag" }, "Change history how you like."),
@@ -1005,25 +1014,28 @@ function begin() {
 }
 
 function pause() {
+  pauseMenu = true;
   paused = true;
   keys.clear();
   audio.engine(null);
   ui.overlay(
     h("div", { class: "screen" },
       h("h2", {}, "Paused"),
+      soundControl(),
       ui.controlsList(),
       h("button", { class: "btn primary", onclick: resume }, "Resume"),
-      h("button", { class: "btn", onclick: toggleSound }, "Sound on/off"),
       h("button", { class: "btn", onclick: () => location.reload() }, "Start over")));
 }
 
 function resume() {
+  pauseMenu = false;
   ui.overlay();
   paused = false;
   lockPointer();
 }
 
 function showEvidence() {
+  pauseMenu = false;
   paused = true;
   if (document.pointerLockElement) document.exitPointerLock();
   ui.overlay(
@@ -1038,13 +1050,14 @@ function showEvidence() {
 function finish(exposed) {
   if (ended) return;
   ended = true;
+  pauseMenu = false;
   paused = true;
   if (document.pointerLockElement) document.exitPointerLock();
   const end = buildEnding(S, exposed);
   audio.setIntensity(0);
   audio.engine(null);
   audio.sfx(end.drift === "major" ? "drift" : "ending");
-  const label = { none: "History stayed the same.", minor: "History moved a little.", major: "History went somewhere else." }[end.drift];
+  const label = { none: "History barely noticed you.", minor: "History winced and kept its appointment.", major: "History went off and did something else." }[end.drift];
   const li = (t) => h("li", {}, ...ui.fmt(t));
   ui.overlay(
     h("div", { class: "screen" },
@@ -1052,8 +1065,8 @@ function finish(exposed) {
       h("h2", {}, end.title),
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, end.verdict),
       h("div", { class: "compare" },
-        h("div", { class: "col yours" }, h("h3", {}, "What you did"), h("ul", {}, end.yours.map(li))),
-        h("div", { class: "col history" }, h("h3", {}, "What really happened"), h("ul", {}, end.history.map(li)))),
+        h("div", { class: "col yours" }, h("h3", {}, "Your night"), h("ul", {}, end.yours.map(li))),
+        h("div", { class: "col history" }, h("h3", {}, "The year itself"), h("ul", {}, end.history.map(li)))),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again"),
       h("button", { class: "btn", onclick: freeRoam }, "Keep driving around")));
 }

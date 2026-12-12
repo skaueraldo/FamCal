@@ -156,16 +156,34 @@ function wallpaperTex() {
 
 function yardFire(scene, x, z) {
   const g = new THREE.Group();
-  const wood = new THREE.MeshLambertMaterial({ color: 0x2a1408 });
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.2, 0.22), wood);
-  post.position.y = 2.1;
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.18, 0.18), wood);
-  arm.position.y = 3.15;
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.05, 7), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
-  flame.position.set(0, 4.25, 0.1);
-  const light = new THREE.PointLight(0xff6a22, 22, 18, 1.5);
-  light.position.set(1.2, 2.4, 1.2);
-  g.add(post, arm, flame, light);
+  const wood = new THREE.MeshLambertMaterial({ color: 0x3a2414 });
+  for (let i = 0; i < 5; i++) {
+    const log = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 0.32), wood);
+    log.position.set(0, 0.22 + i * 0.14, 0);
+    log.rotation.y = i * 0.55;
+    g.add(log);
+  }
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.4, 0.28), wood);
+  post.position.set(0, 2.7, -0.9);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.2, 0.2), wood);
+  arm.position.set(0, 4.3, -0.9);
+  g.add(post, arm);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff7a22, transparent: true, opacity: 0.92 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
+  const flames = [];
+  for (const [sx, sy, sz, h] of [[0, 1.15, 0.1, 1.7], [-0.75, 0.95, 0.25, 1.35], [0.7, 1.0, -0.15, 1.45], [0, 1.7, -0.2, 1.2], [-0.25, 2.5, -0.85, 1.5], [0.3, 2.7, -0.8, 1.3]]) {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.48, h, 7), flameMat);
+    f.position.set(sx, sy, sz);
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.18, h * 0.45, 6), coreMat);
+    c.position.set(sx, sy + 0.15, sz);
+    g.add(f, c);
+    flames.push(f, c);
+  }
+  g.userData.flames = flames;
+  const light = new THREE.PointLight(0xff6a22, 90, 32, 1.4);
+  light.position.set(0, 2.1, 1.2);
+  g.userData.light = light;
+  g.add(light);
   g.position.set(x, 0, z);
   scene.add(g);
   return g;
@@ -213,7 +231,7 @@ function presentChoice(actor, wide) {
   return { eye, eye2: eye.clone().addScaledVector(right, 0.04), look, fov: 42 };
 }
 
-const shot = (eye, look, eye2 = null, fov = 50) => ({ eye: V(...eye), look: V(...look), eye2: eye2 ? V(...eye2) : null, fov });
+const shot = (eye, look, eye2 = null, fov = 50, dur = null) => ({ eye: V(...eye), look: V(...look), eye2: eye2 ? V(...eye2) : null, fov, dur });
 
 export function buildSet(name, ctx) {
   const { scene, player, S } = ctx;
@@ -221,6 +239,7 @@ export function buildSet(name, ctx) {
   const actors = {};
   const extras = [];
   const cleanups = [];
+  let tick = null;
   const add = (key, model, x, z, face, y = null) => {
     const m = model || LOOKS[key]?.() || randomCivilian();
     m.root.position.set(x, y ?? groundHeight(x, z), z);
@@ -406,25 +425,41 @@ export function buildSet(name, ctx) {
         const fx = f.x - 5.2, fz = f.z - 14.2;
         const burn = yardFire(scene, fx, fz);
         cleanups.push(() => scene.remove(burn));
-        const throwScene = () => {
+        let throwT = -1;
+        const placeThrow = (u) => {
           const reid = actors.reid;
-          reid.root.position.set(fx, 0.05, fz + 0.85);
-          reid.root.rotation.y = 0;
-          reid.body.rotation.x = -1.15;
-          reid.body.position.y = 0.5;
+          const lift = Math.sin(u * Math.PI) * 1.45;
+          reid.root.position.set(fx, lift, fz + 2.4 - u * 2.25);
+          reid.root.rotation.y = Math.PI;
+          reid.body.rotation.x = -1.3 * u;
+          reid.body.position.y = 0.2 * u;
           reid.posed = true;
-          holders[0].root.position.set(fx - 1.05, 0, fz + 1.35);
-          holders[1].root.position.set(fx + 1.05, 0, fz + 1.35);
-          holders[0].root.rotation.y = holders[1].root.rotation.y = Math.PI;
-          holders[0].armL.rotation.x = holders[0].armR.rotation.x = -1.35;
-          holders[1].armL.rotation.x = holders[1].armR.rotation.x = -1.35;
-          actors.earl.root.position.set(fx + 0.2, 0, fz + 2.6);
-          actors.earl.root.rotation.y = Math.PI;
-          const ember = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.15, 7), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
-          ember.position.set(0, 0.7, 0.7);
-          burn.add(ember);
+          const step = u * 0.45;
+          const swing = -0.4 - Math.sin(Math.min(1, u * 1.2) * Math.PI) * 1.55;
+          for (const [i, side] of [[0, -1], [1, 1]]) {
+            const man = holders[i];
+            man.root.position.set(fx + side * 0.72, 0, fz + 2.15 - step);
+            man.root.rotation.y = Math.PI;
+            man.armL.rotation.x = man.armR.rotation.x = swing;
+            man.posed = true;
+          }
+          actors.earl.root.position.set(fx + 4.2, 0, fz + 3.8);
+          actors.earl.root.rotation.y = Math.atan2(-4.2, -3.8);
+        };
+        const throwScene = () => { throwT = 0; placeThrow(0); };
+        tick = (dt) => {
+          const tm = performance.now() / 1000;
+          burn.userData.flames.forEach((m, i) => {
+            const s = 1 + Math.sin(tm * 14 + i) * 0.16;
+            m.scale.set(s, 1 + Math.sin(tm * 18 + i * 1.7) * 0.28, s);
+          });
+          burn.userData.light.intensity = 78 + Math.sin(tm * 21) * 16;
+          if (throwT < 0) return;
+          throwT += dt;
+          placeThrow(Math.min(1, throwT / 1.55));
         };
         const saveScene = () => {
+          throwT = -1;
           actors.reid.body.rotation.x = 0;
           actors.reid.body.position.y = 0;
           actors.reid.root.position.set(fx + 1.8, 0, fz + 3.2);
@@ -435,6 +470,7 @@ export function buildSet(name, ctx) {
           holders[1].root.position.set(fx + 1.3, 0, fz + 0.2);
         };
         const dragScene = () => {
+          throwT = -1;
           actors.reid.body.rotation.x = 0;
           actors.reid.body.position.y = 0;
           actors.reid.root.position.set(fx, 0, fz + 2.5);
@@ -445,9 +481,9 @@ export function buildSet(name, ctx) {
           holders[0].armL.rotation.x = holders[0].armR.rotation.x = -0.9;
           holders[1].armL.rotation.x = holders[1].armR.rotation.x = -0.9;
         };
-        cams.wide = shot([f.x - 11, 2.6, f.z - 21], [fx, 1.8, fz], [f.x - 9.2, 2.4, f.z - 18.5], 46);
+        cams.wide = shot([fx + 1.5, 3.4, fz + 9.5], [fx, 1.5, fz], [fx + 1.2, 3.1, fz + 8.2], 52);
         cams.drag = { ...shot([fx + 4.6, 1.8, fz + 6.8], [fx, 1.25, fz + 1.6], [fx + 4.1, 1.7, fz + 6], 42), enter: dragScene };
-        cams.pyre = { ...shot([fx + 7.2, 2.35, fz + 3.4], [fx - 0.2, 1.2, fz + 0.6], [fx + 6.4, 2.2, fz + 3], 42), enter: throwScene };
+        cams.pyre = { ...shot([fx + 6.2, 2.5, fz + 1.4], [fx - 0.2, 1.15, fz + 0.9], [fx + 5.6, 2.35, fz + 1.2], 48, 2.2), enter: throwScene };
         cams.save = { ...shot([fx + 4.8, 1.7, fz + 7.2], [fx + 0.7, 1.2, fz + 2.2], [fx + 4.2, 1.65, fz + 6.4], 40), enter: saveScene };
         cams.earl = front(actors.earl, 2.2, 0.45, 0.05);
         cams.reid = shot([f.x - 3.2, 1.5, f.z - 12.5], [f.x, 1.9, f.z - 6.6], null, 36);
@@ -519,6 +555,7 @@ export function buildSet(name, ctx) {
     name,
     actors,
     cams,
+    tick,
     cleanup() {
       for (const [k, m] of Object.entries(actors)) if (k !== "perkins") scene.remove(m.root);
       extras.forEach((m) => scene.remove(m.root));

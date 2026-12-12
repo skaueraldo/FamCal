@@ -23,10 +23,10 @@ export const ITEMS = {
 };
 
 export const HISTORY = [
-  "In the summer of 1946 the *Adventures of Superman* radio show ran \"Clan of the Fiery Cross\", sixteen episodes built on the Klan's real passwords and rituals. Kids played Superman versus the Klan at recess, and recruiting took a hit.",
-  "Georgia Assistant Attorney General Dan Duke went after the Klan in court. In 1947 the state revoked the Association of Georgia Klans' corporate charter. They reorganized under other names.",
-  "In July 1946 Maceo Snipes, an Army veteran, was shot at his home days after being the only Black man to vote in his county's primary. The same month, two couples, including veteran George Dorsey, were lynched at Moore's Ford Bridge. Nobody was convicted for either.",
-  "Stetson Kennedy wrote about infiltrating the Klan in *I Rode with the Ku Klux Klan* (1954). Historians later found he folded another informant's reports into his own story. Thomas Reid and his family are made up, standing in for a lot of real people.",
+  "The Superman radio show really did spend sixteen episodes making a joke of the Klan with the Klan's own passwords. Kids played it at recess. Recruiting dipped. Bedsheets stayed in stock.",
+  "Dan Duke did take them to court. Georgia tore up the charter in 1947. The Klan incorporated again under another name, the way a man who got thrown out of a bar comes back in a different hat.",
+  "That same summer, real people were murdered for voting and for being in the wrong car. Maceo Snipes. George Dorsey and three others at Moore's Ford. Nobody was convicted. Thomas Reid is made up, so the fire in this game isn't pretending it invented the body count.",
+  "Stetson Kennedy, the famous infiltrator, later turned out to have stitched another man's reports into his own legend. Even the hero of the true story was partly a remix. You were in good company.",
 ];
 
 export const nodes = {
@@ -237,7 +237,8 @@ export const nodes = {
       ["reid", "Get off my land."],
       ["earl", "Get him."],
       ["!", "Two of them drag Thomas Reid off the porch and down to the fire.", "drag"],
-      ["earl", "He wanted the courthouse. He can have the fire.", "drag"],
+      ["!", "They throw him into the fire.", "pyre"],
+      ["earl", "He wanted the courthouse. He can have the fire.", "earl"],
     ],
     choices: [
       { label: "Save the black guy", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
@@ -259,7 +260,6 @@ export const nodes = {
   k_burned: {
     set: "ride",
     lines: [
-      ["!", "They throw Thomas Reid onto the burning cross.", "pyre"],
       ["~", "Mae is screaming from the porch. The kids are at the window.", "window"],
       ["~", "You stay by the car.", "perkins"],
       ["jarvis", "John. Get out of there."],
@@ -400,44 +400,71 @@ export const nodes = {
   },
 };
 
+function nightOf(s) {
+  if (s.has("burned")) return "Thomas Reid burned. The KKCars did the throwing. You did the watching, which is a hell of a thing to be good at.";
+  if (s.has("saved")) return "You pulled Thomas Reid off the fire with his shirt still smoking. He lived. The hoods have your face now, and they are not the forgiving kind.";
+  if (s.has("defended")) return "Reid's neighbors met the KKCars with shotguns, and the night riders remembered a pot they'd left on the stove. Nobody burned. The fence has opinions.";
+  if (s.has("warned")) return "The Reids slept in town. The KKCars shot the windows out of an empty house, because the gasoline had already been paid for.";
+  if (s.has("intervened")) return "You got between Thomas Reid and the belt. He ran. They still built the fire. It had to settle for lumber.";
+  if (s.has("horn")) return "Your fake alarm sent the KKCars home before the encore. Reid lived with a broken arm and a permanent hatred of car horns.";
+  if (s.has("fightLost")) return "You swung on them, they kicked your teeth in, and Reid's family made the trees while you were busy being the floor.";
+  if (s.has("skipped")) return "You stayed home. They beat Thomas Reid in his own yard anyway, and eleven of his neighbors scratched their names off the rolls before the week was out.";
+  if (s.has("rode")) return "You rode out with the KKCars and the night ended with Thomas Reid in a hospital bed for nine days. He lived. He will not be thanking you for the company.";
+  return "Thomas Reid took the beating you didn't show up to stop. By Monday his neighbors had taken their names off the voter rolls like the pencil had a gun.";
+}
+
+function paperwork(s) {
+  const bits = [];
+  if (s.has("leakSuperman")) bits.push("Superman's writers got the passwords and turned the Klan into a radio joke for children, which stung worse than a brick");
+  if (s.has("leakPearson")) bits.push("Drew Pearson printed the names, and two cops resigned into a retirement so quiet you could hear the badge hit the desk");
+  if (s.has("leakDuke")) bits.push(s.has("witnessItem")
+    ? "Dan Duke walked your eyewitness notes into a courthouse that usually looks the other way, and three of them got indicted, which in Georgia in 1946 is basically witchcraft"
+    : "Dan Duke used your notes to rip up the charter, and they reincorporated under a new name like a drunk switching bars");
+  let line;
+  if (!bits.length) {
+    line = s.has("exact")
+      ? "The information went nowhere. The passwords sat on your shirt cuff until the first wash. The Klan survived a load of laundry. No radio show, no names in the paper, no indictment."
+      : "The information went nowhere. You kept it in your head, which is a filing cabinet with a drinking problem. No radio show, no names in the paper, no indictment.";
+  } else line = "What you did with it: " + bits.join(". ") + ".";
+  if (s.has("calledPolice")) line += " You also called the police. The desk sergeant passed it straight to the Klan, because this town is a closed loop with a badge on it.";
+  return line;
+}
+
+function jarvisNote(s, exposed, leaks) {
+  if (exposed) return "Jarvis yanked you out with about ten minutes left and logged it as 'pulse retained, dignity optional.' John Perkins is gone by morning. The green Ford is not. The keys are still under the mat, which is how a Klansman ends up driving your car to the drugstore.";
+  if (s.has("burned") && leaks === 3) return "Jarvis, afterwards: 'You archived the crime and mailed the copies. The man was not a copy.' Then he asked if you wanted the car detailed.";
+  if (s.has("burned") && !leaks) return "Jarvis, afterwards: 'Noted. You attended.' The earpiece went cold. He did not say goodbye.";
+  if (s.has("saved") && !leaks) return "Jarvis, afterwards: 'Four minutes of courage, then you went quiet. Most statues manage the same career.'";
+  if (s.has("saved") && leaks === 3) return "Jarvis, afterwards: 'Acceptable. You took a man off a fire and then took the Klan's secrets off the Klan. Both were the job. Try not to look shocked.'";
+  return "Jarvis filed the night under miscellaneous and took a point off for the way you drive. His scale only goes to six. He will not discuss why.";
+}
+
 export function buildEnding(s, exposed) {
   const leaks = ["leakSuperman", "leakPearson", "leakDuke"].filter((f) => s.has(f)).length;
-  const helped = s.has("warned") || s.has("intervened") || s.has("horn") || s.has("saved");
-  let title, verdict;
-  if (exposed) {
-    title = "Burned";
-    verdict = "They figured out who it was. Jarvis got you out with about ten minutes to spare.";
-  } else if (s.has("burned")) {
-    title = "The Fire";
-    verdict = "They threw him on it. You watched.";
-  } else if (s.has("saved") && leaks === 0) {
-    title = "He Lived";
-    verdict = "You pulled Thomas Reid off the fire. What you saw stayed with you.";
-  } else if (leaks === 0) {
-    title = "Silent Witness";
-    verdict = "You saw all of it and didn't tell anybody.";
-  } else if (leaks === 3) {
-    title = "Unmasked";
-    verdict = "Laughed at on the radio, named in the papers, dragged into court.";
-  } else {
-    title = "Partial Exposure";
-    verdict = "Some of it got out. Some of it didn't.";
-  }
+  const helped = s.has("warned") || s.has("intervened") || s.has("horn") || s.has("saved") || s.has("defended");
+  let title;
+  if (exposed) title = "Yanked";
+  else if (s.has("burned")) title = "You Let It";
+  else if (s.has("saved") && !leaks) title = "Saved Him, Told No One";
+  else if (!leaks) title = "Saw It, Swallowed It";
+  else if (leaks === 3) title = "Everybody Heard";
+  else title = "Half a Confession";
+  const verdict = [nightOf(s), paperwork(s), jarvisNote(s, exposed, leaks)].join(" ");
   const yours = [];
-  if (s.has("burned")) yours.push("You let them throw Thomas Reid onto the fire. He died there, in front of his family.");
-  else if (s.has("saved")) yours.push("You pulled Thomas Reid off the bonfire. He got Mae and the kids into the trees.");
-  else if (s.has("defended")) yours.push("Twenty of Reid's neighbors stood on his fence with shotguns. The cars turned around.");
-  else if (s.has("warned")) yours.push("The Reids slept at a cousin's in town. They lost their windows.");
-  else if (s.has("intervened")) yours.push("You got between Thomas Reid and the belt. He got away.");
-  else if (s.has("horn")) yours.push("Your fake alarm broke it up early. Reid lived, with a broken arm.");
-  else if (s.has("stayed")) yours.push("You stood by the car while they beat Thomas Reid in front of his kids.");
-  else yours.push("They beat Thomas Reid while you stayed home. His neighbors took their names off the rolls.");
-  if (s.has("calledPolice")) yours.push("Your call to the police went straight back to the Klan.");
-  if (s.has("leakSuperman")) yours.push("Superman fought the Klan on the radio with its own passwords.");
-  if (s.has("leakPearson")) yours.push("Drew Pearson printed the names. Two policemen quit.");
-  if (s.has("leakDuke")) yours.push(s.has("witnessItem") ? "Dan Duke got three of the men indicted." : "Dan Duke used what you brought him against the Klan's charter.");
-  if (!leaks) yours.push("Without your leaks, the Superman episodes never aired.");
-  if (exposed) yours.push("John Perkins left Atlanta overnight and nobody saw him again.");
+  if (s.has("burned")) yours.push("Thomas Reid burned. The KKCars threw him in. You watched.");
+  else if (s.has("saved")) yours.push("You hauled Thomas Reid off the fire. Mae and the kids made the trees.");
+  else if (s.has("defended")) yours.push("Twenty neighbors, a fence, and some shotguns. The KKCars found somewhere else to be.");
+  else if (s.has("warned")) yours.push("The Reids slept at a cousin's. The house lost its windows anyway.");
+  else if (s.has("fightLost")) yours.push("You picked a fight with the whole yard and became the distraction. Reid's family ran.");
+  else if (s.has("skipped")) yours.push("You stayed in. They did not. Reid caught the beating, and the voter rolls got shorter.");
+  else if (s.has("rode")) yours.push("You rode with them. Reid spent nine days in Grady Hospital and lived.");
+  else yours.push("Reid took the beating. His neighbors took their names off the rolls.");
+  if (s.has("calledPolice")) yours.push("Your phone call to the police was read back to you by the Klan.");
+  if (s.has("leakSuperman")) yours.push("The passwords went to the Superman show. Children laughed the Klan out of the schoolyard.");
+  if (s.has("leakPearson")) yours.push("The names went to Drew Pearson. Two policemen quit rather than see themselves in print.");
+  if (s.has("leakDuke")) yours.push(s.has("witnessItem") ? "Your eyewitness notes got three of them indicted. Georgia almost never did that." : "Dan Duke used your notes to kill the charter. They came back under a new letterhead.");
+  if (!leaks) yours.push("You leaked nothing. The cuff, the notebook, the whole night: private property.");
+  if (exposed) yours.push("John Perkins left town before breakfast. The Ford stayed, keys under the mat, like a tip.");
   const drift = !s.has("leakSuperman") ? "major" : helped || (s.has("leakDuke") && s.has("witnessItem")) ? "minor" : "none";
   return { title, verdict, drift, yours, history: HISTORY };
 }

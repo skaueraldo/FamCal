@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, groundHeight, blockCenter, lineOfSight, HALF, LM, redLight } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -320,10 +320,55 @@ export function makeCarMesh(color, type = "sedan") {
 }
 
 function offroad(x, z) {
-  if (Math.abs(x) <= HALF + 8 && Math.abs(z) <= HALF + 8) return false;
-  if (Math.abs(z) < 7 && x > HALF && x < LM.rally.x + 40) return false;
-  if (Math.abs(x) < 7 && z > HALF && z < LM.farm.z + 12) return false;
-  return true;
+  return !onTrack(x, z);
+}
+
+const BODY_R = 0.8;
+const BODY_REACH = 1.45;
+
+export function separateCars(a, b) {
+  const fa = a.forward(), fb = b.forward();
+  let best = 1e9, ax = 0, az = 0, bx = 0, bz = 0;
+  for (let i = -2; i <= 2; i++) {
+    const px = a.pos.x + fa.x * BODY_REACH * (i / 2);
+    const pz = a.pos.z + fa.z * BODY_REACH * (i / 2);
+    for (let j = -2; j <= 2; j++) {
+      const qx = b.pos.x + fb.x * BODY_REACH * (j / 2);
+      const qz = b.pos.z + fb.z * BODY_REACH * (j / 2);
+      const d = Math.hypot(px - qx, pz - qz);
+      if (d < best) { best = d; ax = px; az = pz; bx = qx; bz = qz; }
+    }
+  }
+  const need = BODY_R * 2;
+  if (best >= need || best < 0.01) return null;
+  return { nx: (ax - bx) / best, nz: (az - bz) / best, overlap: need - best };
+}
+
+export function separateFromCar(pos, radius, car) {
+  const f = car.forward();
+  let best = 1e9, qx = car.pos.x, qz = car.pos.z;
+  for (let i = -2; i <= 2; i++) {
+    const x = car.pos.x + f.x * BODY_REACH * (i / 2);
+    const z = car.pos.z + f.z * BODY_REACH * (i / 2);
+    const d = Math.hypot(pos.x - x, pos.z - z);
+    if (d < best) { best = d; qx = x; qz = z; }
+  }
+  const need = BODY_R + radius;
+  if (best < need && best > 0.01) {
+    pos.x = qx + ((pos.x - qx) / best) * need;
+    pos.z = qz + ((pos.z - qz) / best) * need;
+    return true;
+  }
+  return false;
+}
+
+export function nearCarBody(x, z, pad, car) {
+  const f = car.forward();
+  let best = 1e9;
+  for (let i = -2; i <= 2; i++) {
+    best = Math.min(best, Math.hypot(x - car.pos.x - f.x * BODY_REACH * (i / 2), z - car.pos.z - f.z * BODY_REACH * (i / 2)));
+  }
+  return best < BODY_R + pad;
 }
 
 export class Car {
@@ -334,7 +379,7 @@ export class Car {
     this.heading = heading;
     this.speed = 0;
     this.steer = 0;
-    this.radius = 2.1;
+    this.radius = BODY_R;
     this.kind = "parked";
     this.color = color;
     this.mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -357,11 +402,17 @@ export class Car {
     this.heading += (this.steer * this.speed * dt) / 2.9 * (handbrake ? 1.6 : 1);
     const f = this.forward();
     this.pos.addScaledVector(f, this.speed * dt);
-    const hit = resolveCircle(this.pos, this.radius);
+    const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);
     let impact = 0;
-    if (hit) {
-      impact = Math.abs(this.speed);
-      this.speed *= -0.25;
+    if (push.hit) {
+      const vx = Math.sin(this.heading) * this.speed;
+      const vz = Math.cos(this.heading) * this.speed;
+      const plen = Math.hypot(push.x, push.z) || 1;
+      const into = -(vx * push.x + vz * push.z) / plen;
+      if (into > 3.5) {
+        impact = Math.abs(this.speed);
+        this.speed *= -0.22;
+      }
     }
     this.sync(dt);
     return impact;
