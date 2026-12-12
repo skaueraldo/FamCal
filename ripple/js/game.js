@@ -7,6 +7,28 @@ import * as audio from "./audio.js";
 import * as ui from "./ui.js";
 import { h } from "./ui.js";
 
+const SKINS = [
+  { id: "fair", color: 0xf0d0b0 },
+  { id: "light", color: 0xe6c0a0 },
+  { id: "tan", color: 0xc9966e },
+  { id: "olive", color: 0xa67c52 },
+  { id: "brown", color: 0x8d5f3e },
+  { id: "deep", color: 0x6b4428 },
+  { id: "black", color: 0x2a1810 },
+];
+const HAIR_COLORS = [
+  { id: "black", color: 0x14110e },
+  { id: "brown", color: 0x4a3420 },
+  { id: "blond", color: 0xc4a15a },
+  { id: "red", color: 0x8a3a22 },
+  { id: "gray", color: 0x9a948c },
+];
+const BUILDS = ["slim", "average", "broad"];
+const HAIR_STYLES = ["short", "parted", "long", "bald"];
+const LOOK = { skin: "light", build: "average", hair: "short", hairColor: "brown" };
+let menuTab = "missions";
+const blackSkin = () => LOOK.skin === "black";
+
 const canvas = document.getElementById("game");
 const capture = new URLSearchParams(location.search).has("capture");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: capture });
@@ -45,6 +67,7 @@ class State {
     this.exposed = false;
   }
   add(d) {
+    if (d < 0 && blackSkin()) d = Math.min(-1, Math.round(d * 1.7));
     const before = this.cover;
     this.cover = Math.max(0, Math.min(100, this.cover + d));
     const diff = this.cover - before;
@@ -81,8 +104,26 @@ const player = {
   health: 100,
   punchCool: 0,
 };
-player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-scene.add(player.model.root);
+function dressPlayer() {
+  const prev = player.model;
+  const pos = prev.root.position.clone();
+  const rot = prev.root.rotation.y;
+  const vis = prev.root.visible;
+  scene.remove(prev.root);
+  prev.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  const skin = SKINS.find((s) => s.id === LOOK.skin).color;
+  const hair = HAIR_COLORS.find((s) => s.id === LOOK.hairColor).color;
+  player.model = makeHuman({
+    coat: 0x4f4334, pants: 0x2c2a26, hat: LOOK.hair === "short", hatColor: 0x3a2e22,
+    skin, hair, build: LOOK.build, hairStyle: LOOK.hair,
+  });
+  player.model.root.position.copy(pos);
+  player.model.root.rotation.y = rot;
+  player.model.root.visible = vis;
+  player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  scene.add(player.model.root);
+}
+dressPlayer();
 
 // ---------- vehicles & npcs ----------
 const cars = [];
@@ -323,6 +364,7 @@ const stages = {
       new Guard(scene, [{ x: c.x + 30, z: c.z + 32 }, { x: c.x - 30, z: c.z + 32 }]),
     ];
     let sus = 0, hold = 0, done = false;
+    if (blackSkin()) guards.forEach((g) => { g.range = 18; g.half = 0.72; g.cone.scale.set(18 / 13, 1, 18 / 13); });
     return {
       title: "The Book",
       objective: ["The ledger's in *Dewey's car*. Stand at the door and hold *E* to copy it.", "Keep out of the lanterns.", "Changed your mind? The *back door* takes you inside."],
@@ -335,7 +377,7 @@ const stages = {
         if (done) return;
         guards.forEach((g) => g.update(dt));
         const seen = !player.car && guards.some((g) => g.sees(player.pos));
-        sus = seen ? sus + dt * (keys.has("ShiftLeft") ? 1.6 : 1.1) : Math.max(0, sus - dt * 0.4);
+        sus = seen ? sus + dt * (keys.has("ShiftLeft") ? 1.6 : 1.1) * (blackSkin() ? 1.8 : 1) : Math.max(0, sus - dt * 0.4);
         if (seen && Math.random() < dt * 3) audio.sfx("alarm");
         ui.detect(sus);
         const near = Math.hypot(player.pos.x - (LM.lotCar.x - 2.6), player.pos.z - LM.lotCar.z) < 2.4;
@@ -462,7 +504,7 @@ const stages = {
           reid.animate(dt, 5);
         } else reid.root.visible = false;
         foes.forEach((f) => f.update(dt, player.pos, (dmg) => {
-          player.health -= dmg;
+          player.health -= blackSkin() ? Math.ceil(dmg * 1.5) : dmg;
           ui.setHealth(player.health);
           audio.sfx("punch");
           camShake = 0.25;
@@ -892,32 +934,68 @@ function tick(dt) {
 }
 
 // ---------- screens ----------
+function pickLook(key, id) {
+  LOOK[key] = id;
+  dressPlayer();
+  startScreen();
+}
+
+function swatch(list, key) {
+  return h("div", { class: "swatches" }, ...list.map((s) =>
+    h("button", {
+      class: "swatch" + (LOOK[key] === s.id ? " on" : ""),
+      style: `background:#${s.color.toString(16).padStart(6, "0")}`,
+      onclick: () => pickLook(key, s.id),
+    })));
+}
+
+function chips(list, key) {
+  return h("div", { class: "chips" }, ...list.map((id) =>
+    h("button", { class: "chip" + (LOOK[key] === id ? " on" : ""), onclick: () => pickLook(key, id) }, id[0].toUpperCase() + id.slice(1))));
+}
+
 function startScreen() {
   ui.hideHud(true);
   ui.overlay(
     h("div", { class: "screen menu" },
       h("h1", {}, "Alter History"),
       h("div", { class: "tag" }, "Change history how you like."),
-      h("div", { class: "menu-label" }, "Missions"),
-      h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
-        h("span", { class: "m-name" }, "Infiltrate the KKK"),
-        h("span", { class: "m-place" }, "Atlanta, 1946"))));
+      h("div", { class: "tabs" },
+        h("button", { class: "tab" + (menuTab === "missions" ? " on" : ""), onclick: () => { menuTab = "missions"; startScreen(); } }, "Missions"),
+        h("button", { class: "tab" + (menuTab === "look" ? " on" : ""), onclick: () => { menuTab = "look"; startScreen(); } }, "Appereance")),
+      menuTab === "look"
+        ? h("div", { class: "look" },
+          h("div", { class: "field-label" }, "Skin"),
+          swatch(SKINS, "skin"),
+          h("div", { class: "field-label" }, "Build"),
+          chips(BUILDS, "build"),
+          h("div", { class: "field-label" }, "Hair"),
+          chips(HAIR_STYLES, "hair"),
+          swatch(HAIR_COLORS, "hairColor"))
+        : h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
+          h("span", { class: "m-name" }, "Infiltrate the KKK"),
+          h("span", { class: "m-place" }, "Atlanta, 1946"))));
 }
 
 function missionScreen() {
   ui.overlay(
     h("div", { class: "screen" },
-      h("button", { class: "btn back", onclick: startScreen }, "Missions"),
+      h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
       h("h2", {}, "Infiltrate the KKK"),
       h("p", { class: "brief" }, "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned. You're John Perkins, an insurance man nobody looks at twice."),
       h("div", { class: "note" }, "This story has racist violence in it: a cross burning, and a man thrown on the fire if you don't stop it. Slurs are left out. Built on real events, with some people and details made up."),
+      blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "The difficulty is harder in this mission if you're wearing a black skin.") : null,
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
 }
 
 function begin() {
   started = true;
+  if (blackSkin()) {
+    S.cover = 40;
+    ui.setCover(40);
+  }
   ui.overlay();
   ui.hideHud(false);
   audio.unlock();

@@ -17,14 +17,21 @@ const SKINS = [0xe6c0a0, 0xc89f7d, 0x8d5f3e, 0x5c3a24, 0xd9b08c, 0x6e4a30];
 const COATS = [0x3a3a40, 0x4a3a2c, 0x2c3a4a, 0x5a4a3a, 0x6b5a48, 0x2a2f2a, 0x7a6a58, 0x3d2b2b];
 const DRESSES = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x8a5a4a];
 
+const BUILD = {
+  slim: { tw: 0.42, td: 0.24, aw: 0.11, lw: 0.14, ax: 0.28 },
+  average: { tw: 0.52, td: 0.3, aw: 0.14, lw: 0.18, ax: 0.34 },
+  broad: { tw: 0.68, td: 0.4, aw: 0.18, lw: 0.24, ax: 0.44 },
+};
+
 export function makeHuman(opts = {}) {
   const { coat = 0x3a3a40, pants = 0x24252a, skin = 0xc89f7d, hat = true, hatColor = 0x2a2a2a, skirt = false } = opts;
-  const { shirt = skirt ? coat : 0xd8d2c2, tieColor = skirt ? coat : 0x5a2a24, hair = 0x2a1f16 } = opts;
+  const { shirt = skirt ? coat : 0xd8d2c2, tieColor = skirt ? coat : 0x5a2a24, hair = 0x2a1f16, hairStyle } = opts;
+  const B = BUILD[opts.build] || BUILD.average;
   const root = new THREE.Group();
   root.traverse = root.traverse.bind(root);
   const body = new THREE.Group();
   root.add(body);
-  const torso = box(0.52, 0.68, 0.3, lam(coat));
+  const torso = box(B.tw, 0.68, B.td, lam(coat));
   torso.position.y = 1.18;
   body.add(torso);
   const collar = box(0.2, 0.2, 0.02, lam(shirt));
@@ -48,20 +55,23 @@ export function makeHuman(opts = {}) {
   eyeL.position.set(-0.06, 0.14, 0.131);
   const eyeR = eyeL.clone();
   eyeR.position.x = 0.06;
-  const brow = box(0.18, 0.025, 0.01, lam(hair));
+  const brow = box(0.18, 0.025, 0.01, lam(hairStyle === "bald" ? shade(skin, 0.72) : hair));
   brow.position.set(0, 0.175, 0.132);
   const earL = box(0.03, 0.08, 0.05, lam(skin));
   earL.position.set(-0.135, 0.1, 0);
   const earR = earL.clone();
   earR.position.x = 0.135;
   head.add(skull, jaw, nose, eyeL, eyeR, brow, earL, earR);
-  const hairTop = box(0.26, skirt ? 0.12 : 0.06, 0.27, lam(hair));
-  hairTop.position.set(0, skirt ? 0.25 : 0.27, -0.005);
-  head.add(hairTop);
-  if (skirt) {
-    const bun = box(0.16, 0.14, 0.1, lam(hair));
-    bun.position.set(0, 0.2, -0.16);
-    head.add(bun);
+  if (hairStyle) addHair(head, hairStyle, hair);
+  else {
+    const hairTop = box(0.26, skirt ? 0.12 : 0.06, 0.27, lam(hair));
+    hairTop.position.set(0, skirt ? 0.25 : 0.27, -0.005);
+    head.add(hairTop);
+    if (skirt) {
+      const bun = box(0.16, 0.14, 0.1, lam(hair));
+      bun.position.set(0, 0.2, -0.16);
+      head.add(bun);
+    }
   }
   if (hat) {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 12), lam(hatColor));
@@ -82,15 +92,16 @@ export function makeHuman(opts = {}) {
     body.add(pivot);
     return pivot;
   };
-  const armL = limb(-0.34, 1.5, 0.14, 0.64, lam(coat));
-  const armR = limb(0.34, 1.5, 0.14, 0.64, lam(coat));
+  const armL = limb(-B.ax, 1.5, B.aw, 0.64, lam(coat));
+  const armR = limb(B.ax, 1.5, B.aw, 0.64, lam(coat));
   if (skirt) {
     const sk = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.6, 10, 1, true), lam(coat));
     sk.position.y = 0.6;
     body.add(sk);
   }
-  const legL = limb(-0.13, 0.84, skirt ? 0.12 : 0.18, 0.84, lam(skirt ? skin : pants));
-  const legR = limb(0.13, 0.84, skirt ? 0.12 : 0.18, 0.84, lam(skirt ? skin : pants));
+  const legW = skirt ? Math.min(0.12, B.lw) : B.lw;
+  const legL = limb(-0.13, 0.84, legW, 0.84, lam(skirt ? skin : pants));
+  const legR = limb(0.13, 0.84, legW, 0.84, lam(skirt ? skin : pants));
   return {
     root, body, head, armL, armR, legL, legR, phase: 0, punchT: 0,
     animate(dt, speed) {
@@ -170,6 +181,31 @@ export function makeRobed(color = 0xe9e4d8) {
 }
 
 export const CAR_COLORS = [0x15161a, 0x4a1c1c, 0x1f3a2c, 0x1c2a4a, 0xcfc3a0, 0x5c5f63, 0x6a4a2a];
+
+function addHair(head, style, color) {
+  if (style === "bald") return;
+  const mat = lam(color);
+  const top = box(style === "long" ? 0.28 : 0.27, style === "short" ? 0.07 : 0.1, 0.28, mat);
+  top.position.set(style === "parted" ? 0.03 : 0, 0.29, style === "long" ? -0.02 : 0);
+  head.add(top);
+  if (style === "parted") {
+    const side = box(0.09, 0.18, 0.2, mat);
+    side.position.set(0.11, 0.14, 0.02);
+    head.add(side);
+  }
+  if (style === "long") {
+    const back = box(0.24, 0.38, 0.1, mat);
+    back.position.set(0, 0.06, -0.16);
+    head.add(back);
+  }
+  if (style === "short") {
+    const sideL = box(0.05, 0.12, 0.14, mat);
+    sideL.position.set(-0.13, 0.12, 0.02);
+    const sideR = sideL.clone();
+    sideR.position.x = 0.13;
+    head.add(sideL, sideR);
+  }
+}
 
 function addWheels(g, spots, radius, width) {
   const black = lam(0x0d0d0f);
