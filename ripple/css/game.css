@@ -87,10 +87,12 @@ body.in-cinema #hud, body.in-cinema #toasts { opacity: 0; }
 
 /* ---------- screens ---------- */
 #overlay { position: fixed; inset: 0; z-index: 40; display: grid; align-items: center; justify-items: start; padding: 6vh 7vw; background: rgba(4, 4, 4, 0.82); overflow: auto; }
-#overlay:has(.team-poster) { background: linear-gradient(90deg, #07080c 0 22%, rgba(7, 8, 12, 0.9) 34%, rgba(7, 8, 12, 0.28) 48%, rgba(7, 8, 12, 0) 62%); }
-#overlay:has(.team-poster) .screen h1 { font-size: clamp(40px, 4.6vw, 64px); }
-.team-poster { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #090b10; }
-.team-poster img { position: absolute; left: -14%; top: -4%; height: 112%; width: 114%; object-fit: cover; object-position: center center; }
+#overlay:has(.team-poster) { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 0; background: #07080c; }
+#overlay:has(.team-poster) .screen.menu { width: min(640px, calc(100% - 12vw)); margin: 0 0 0 7vw; padding: 2.2vh 0 5vh; }
+#overlay:has(.team-poster) .screen h1 { font-size: clamp(40px, 4.8vw, 64px); }
+.team-poster { position: relative; flex: 0 0 auto; width: 100%; height: 52vh; z-index: 0; pointer-events: none; overflow: hidden; background: #090b10; }
+.team-poster::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18%; background: linear-gradient(transparent, #07080c); }
+.team-poster img { position: absolute; left: -25.6%; top: 0; height: 100%; width: 125.6%; object-fit: cover; object-position: center 12%; }
 .screen { position: relative; z-index: 1; width: min(860px, 100%); }
 .screen.menu { width: min(380px, 100%); }
 .screen .eyebrow { font-family: var(--type); font-size: 14px; color: var(--dim); }
@@ -138,8 +140,8 @@ kbd { font-family: var(--type); font-size: 13px; color: var(--ink); min-width: 9
   .m-obj { bottom: 268px; max-width: 92vw; }
   .compare { grid-template-columns: 1fr; }
   .controls { grid-template-columns: 1fr; }
-  #overlay:has(.team-poster) { align-items: end; padding-bottom: 5vh; background: linear-gradient(180deg, rgba(6, 7, 10, 0.15) 0%, rgba(6, 7, 10, 0.55) 34%, rgba(6, 7, 10, 0.92) 58%); }
-  .team-poster img { left: 0; top: 0; width: 100%; height: 52%; object-position: 40% 22%; }
+  #overlay:has(.team-poster) .screen.menu { margin-left: 6vw; width: min(640px, calc(100% - 10vw)); }
+  .team-poster { height: 42vh; }
 }
 .col h3 { font-family: var(--serif); font-weight: normal; font-style: italic; margin: 0 0 10px; font-size: 22px; }
 .col.yours h3 { color: var(--warm); }
