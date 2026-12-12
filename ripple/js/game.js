@@ -979,7 +979,7 @@ function freeRoam() {
   lockPointer();
 }
 
-window.__ripple = { LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, openDialogue, finish, enterCar, myCar, cinema, scene, renderer };
+window.__ripple = { LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, openDialogue, finish, enterCar, myCar, cinema, scene, renderer, get voice() { return audio.lastSpoken; } };
 
 Object.assign(window.__ripple, {
   keys,

@@ -171,6 +171,11 @@ function stopCurrent(fade = 1.5) {
 export function unlock() {
   if (!ensure()) return;
   if (ctx.state === "suspended") ctx.resume();
+  const synth = window.speechSynthesis;
+  if (synth) {
+    synth.resume();
+    refreshVoices();
+  }
 }
 
 export function music(name) {
@@ -286,5 +291,167 @@ export function toggleMute() {
     master.gain.setValueAtTime(master.gain.value, t);
     master.gain.linearRampToValueAtTime(muted ? 0 : 0.8, t + 0.3);
   }
+  if (muted) hush();
   return muted;
+}
+
+const VOICE = {
+  perkins: { pitch: 0.92, rate: 0.96, f0: 118, female: false },
+  ruth: { pitch: 1.28, rate: 1.02, f0: 210, female: true, radio: true },
+  barnett: { pitch: 0.78, rate: 0.9, f0: 96, female: false },
+  earl: { pitch: 0.7, rate: 0.9, f0: 86, female: false },
+  reid: { pitch: 0.9, rate: 0.94, f0: 128, female: false },
+  mae: { pitch: 1.38, rate: 1.0, f0: 225, female: true },
+  sergeant: { pitch: 0.68, rate: 0.88, f0: 90, female: false },
+  cyclops: { pitch: 0.76, rate: 0.9, f0: 100, female: false },
+  nighthawk: { pitch: 0.66, rate: 0.86, f0: 82, female: false },
+  secretary: { pitch: 1.08, rate: 1.04, f0: 150, female: false },
+  clerk: { pitch: 1.0, rate: 1.0, f0: 140, female: false },
+  hal: { pitch: 0.94, rate: 1.0, f0: 124, female: false },
+  duke: { pitch: 0.84, rate: 0.92, f0: 108, female: false },
+  "~": { pitch: 0.88, rate: 0.93, f0: 112, female: false },
+  "!": { pitch: 0.82, rate: 0.9, f0: 104, female: false },
+};
+
+let voiceList = [];
+let voiceBus = null;
+let voiceTimer = 0;
+let voiceNodes = [];
+let speakGen = 0;
+export let lastSpoken = null;
+
+function refreshVoices() {
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  voiceList = synth.getVoices() || [];
+}
+if (typeof window !== "undefined" && window.speechSynthesis) {
+  refreshVoices();
+  window.speechSynthesis.onvoiceschanged = refreshVoices;
+}
+
+function voiceDest(radio) {
+  if (!voiceBus) {
+    voiceBus = ctx.createGain();
+    voiceBus.gain.value = 0.9;
+    voiceBus.connect(master);
+  }
+  if (!radio) return voiceBus;
+  const f = ctx.createBiquadFilter();
+  f.type = "bandpass";
+  f.frequency.value = 1600;
+  f.Q.value = 0.8;
+  f.connect(voiceBus);
+  return f;
+}
+
+function duck(on) {
+  if (!musicBus) return;
+  musicBus.gain.setTargetAtTime(on ? 0.18 : 0.55, ctx.currentTime, 0.12);
+}
+
+function buzz(dest, start, dur, f0, f1, f2, gain) {
+  const o = ctx.createOscillator();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(f0, start);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(gain, start + 0.018);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.04, dur));
+  const a = ctx.createBiquadFilter();
+  a.type = "bandpass";
+  a.frequency.value = f1;
+  a.Q.value = 5;
+  const b = ctx.createBiquadFilter();
+  b.type = "bandpass";
+  b.frequency.value = f2;
+  b.Q.value = 7;
+  const mix = ctx.createGain();
+  mix.gain.value = 0.7;
+  o.connect(a).connect(mix);
+  o.connect(b).connect(mix);
+  mix.connect(g).connect(dest);
+  o.start(start);
+  o.stop(start + dur + 0.06);
+  voiceNodes.push(o);
+}
+
+const VOWEL = { a: [730, 1600], e: [500, 1900], i: [340, 2300], o: [480, 900], u: [360, 780], y: [400, 2100] };
+
+function formant(who, text) {
+  const p = VOICE[who] || VOICE["~"];
+  const dest = voiceDest(p.radio);
+  let t = ctx.currentTime + 0.04;
+  for (const ch of text.toLowerCase()) {
+    if (ch === " " ) { t += 0.07; continue; }
+    if (ch === "." || ch === "," || ch === "?" || ch === "!") { t += 0.14; continue; }
+    if (VOWEL[ch]) {
+      const [f1, f2] = VOWEL[ch];
+      buzz(dest, t, 0.1, p.f0, f1, f2, 0.07);
+      t += 0.09;
+    } else if ("szfvh".includes(ch)) {
+      noise(dest, { start: t, dur: 0.06, gain: 0.045, band: ch === "s" ? 5200 : 2200, q: 3 });
+      t += 0.05;
+    } else if ("mn".includes(ch)) {
+      buzz(dest, t, 0.07, p.f0, 280, 1400, 0.05);
+      t += 0.06;
+    } else if (/[a-z]/.test(ch)) {
+      noise(dest, { start: t, dur: 0.035, gain: 0.03, band: 1400, q: 1.2 });
+      t += 0.035;
+    }
+  }
+  return Math.max(0.3, t - ctx.currentTime);
+}
+
+function chooseVoice(profile) {
+  const en = voiceList.filter((v) => /^en/i.test(v.lang));
+  const pool = en.length ? en : voiceList;
+  if (!pool.length) return null;
+  const female = /female|woman|samantha|victoria|zira|susan|fiona|karen|moira|tessa|google uk english female/i;
+  const hit = pool.find((v) => (profile.female ? female.test(v.name) : !female.test(v.name)));
+  return hit || pool[0];
+}
+
+export function hush() {
+  speakGen++;
+  clearTimeout(voiceTimer);
+  voiceTimer = 0;
+  for (const n of voiceNodes) { try { n.stop(); } catch {} }
+  voiceNodes = [];
+  duck(false);
+  const synth = window.speechSynthesis;
+  if (synth) synth.cancel();
+}
+
+export function say(who, text, onend) {
+  hush();
+  const gen = speakGen;
+  const profile = VOICE[who] || VOICE["~"];
+  lastSpoken = { who, text, engine: "none" };
+  const finish = () => {
+    if (gen !== speakGen) return;
+    duck(false);
+    onend?.();
+  };
+  if (muted || !text) { finish(); return; }
+  if (!ensure()) { finish(); return; }
+  refreshVoices();
+  duck(true);
+  const voice = chooseVoice(profile);
+  const synth = window.speechSynthesis;
+  if (synth && voice) {
+    lastSpoken = { who, text, engine: "speech" };
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice;
+    u.pitch = profile.pitch;
+    u.rate = profile.rate;
+    u.onend = finish;
+    u.onerror = finish;
+    synth.cancel();
+    synth.speak(u);
+    return;
+  }
+  lastSpoken = { who, text, engine: "synth" };
+  const dur = formant(who, text);
+  voiceTimer = setTimeout(finish, dur * 1000);
 }

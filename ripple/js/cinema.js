@@ -35,6 +35,8 @@ export function createCinema(ctx) {
     },
     skip() {
       if (!line) return;
+      audio.hush();
+      line.voiceDone = true;
       if (line.shown < line.text.length) line.shown = line.text.length;
       else line.t = line.hold;
     },
@@ -107,6 +109,7 @@ export function createCinema(ctx) {
     nodeId = null;
     ui.subtitle(null);
     ui.choices(null);
+    audio.hush();
     barsTarget = 0;
     ui.cinema(false);
     api.active = false;
@@ -134,7 +137,8 @@ export function createCinema(ctx) {
     const target = cam || (VOICES.has(who) ? null : pickCam(who));
     if (target) cut(target);
     const words = text.split(/\s+/).length;
-    line = { who, text, shown: 0, t: 0, hold: 1.3 + words * 0.24 + (who === "~" || who === "!" ? 0.6 : 0) };
+    line = { who, text, shown: 0, t: 0, voiceDone: false, hold: 1.3 + words * 0.24 + (who === "~" || who === "!" ? 0.6 : 0) };
+    audio.say(who, text, () => { if (line && line.text === text) line.voiceDone = true; });
   }
 
   function update(dt) {
@@ -170,7 +174,8 @@ export function createCinema(ctx) {
       line.shown = Math.min(line.text.length, line.shown + dt * TYPE_CPS);
       if (line.shown >= line.text.length) line.t += dt;
       ui.subtitle(line.who === "~" || line.who === "!" ? null : CAST[line.who] || line.who, line.text.slice(0, Math.floor(line.shown)), line.who === "!" ? "warn" : line.who === "~" ? "cap" : VOICES.has(line.who) ? "voice" : "");
-      if (line.t >= line.hold) { line = null; ui.subtitle(null); }
+      const heard = line.voiceDone || line.t >= line.hold + 6;
+      if (line.t >= line.hold && heard) { line = null; ui.subtitle(null); }
     }
 
     if (choices) {
