@@ -274,6 +274,7 @@ export const nodes = {
     set: "ride",
     lines: [
       ["!", "You run in and get between them and the fire.", "save"],
+      ["!", "More of them step in."],
       ["earl", "Perkins. You just ended yourself."],
     ],
     choices: [{ then: "fight" }],
@@ -295,7 +296,7 @@ export const nodes = {
     set: "yard",
     where: "The Reid place",
     lines: [
-      ["~", "Both of them are down.", "wide"],
+      ["~", "They are down.", "wide"],
       ["reid", "The car. Now."],
       ["jarvis", "Get Thomas Reid in the car. The KKCars are coming."],
     ],
@@ -358,8 +359,19 @@ export const nodes = {
     choices: [{ finish: true }],
   },
 
+  k_blast: {
+    set: "blast",
+    where: "The bridge",
+    lines: [
+      ["~", "The KKCars follow you onto the bridge.", "follow"],
+      ["jarvis", "Now.", "remote"],
+      ["!", "The bridge and the cars burst into flames.", "blast"],
+    ],
+    choices: (s) => [{ go: s.has("saved") && !s.has("fightLost") && !s.has("reidDead") ? "k_escaped_saved" : "k_escaped" }],
+  },
+
   k_escaped: {
-    set: "here",
+    set: "blast",
     where: "The bridge",
     lines: [
       ["jarvis", "You made it across the bridge. They did not.", "wide"],
@@ -369,7 +381,7 @@ export const nodes = {
   },
 
   k_escaped_saved: {
-    set: "here",
+    set: "blast",
     where: "The bridge",
     lines: [
       ["jarvis", "You made it across the bridge.", "wide"],
@@ -555,7 +567,7 @@ export const nodes = {
 function nightOf(s) {
   if (s.has("reidDead")) return "You tried to stop them. They knocked you down and threw Thomas Reid on the fire. You got in the car and drove for the bridge.";
   if (s.has("burned")) return "Thomas Reid burned. The KKCars threw him in. Mae and the kids watched. Then the KKK found out who you were, and you drove for the bridge.";
-  if (s.has("saved")) return "You stopped them before the fire. You beat the two men. You drove Thomas Reid across the bridge.";
+  if (s.has("saved")) return "You stopped them before the fire. You beat the men. You drove Thomas Reid across the bridge.";
   if (s.has("defended")) return "Reid's neighbors met the KKCars with shotguns. No one burned. The night riders left.";
   if (s.has("warned")) return "The Reids slept in town. The KKCars shot the windows out of an empty house.";
   if (s.has("intervened")) return "You got between Thomas Reid and the belt. He ran. They still built the fire, but he was gone.";
@@ -604,9 +616,9 @@ export function buildEnding(s, exposed) {
   else title = "You Told Some of It";
   const verdict = [nightOf(s), paperwork(s), jarvisNote(s, exposed, leaks)].join(" ");
   const yours = [];
-  if (s.has("reidDead")) yours.push("You fought the two men and lost. They threw Thomas Reid on the fire. You drove for the bridge.");
+  if (s.has("reidDead")) yours.push("You fought the men and lost. They threw Thomas Reid on the fire. You drove for the bridge.");
   else if (s.has("burned")) yours.push("Thomas Reid burned. His family watched. Then you drove for the bridge.");
-  else if (s.has("saved")) yours.push("You beat the two men before the fire. You drove Thomas Reid across the bridge.");
+  else if (s.has("saved")) yours.push("You beat the men before the fire. You drove Thomas Reid across the bridge.");
   else if (s.has("defended")) yours.push("Twenty neighbors stood on the fence with shotguns. The KKCars left.");
   else if (s.has("warned")) yours.push("The Reids slept at a cousin's house. The house still lost its windows.");
   else if (s.has("fightLost")) yours.push("You fought them and went down. Reid's family ran while they were busy with you.");

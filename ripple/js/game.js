@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
+import { buildWorld, LM, groundHeight, bridgeHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
 import { ITEMS, CAST, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -679,9 +679,9 @@ const stages = {
     teleport(fx - 8, fz - 16, 0.35);
     player.health = 100;
     ui.setHealth(100);
-    const foes = [[-5.2, -1.2], [-2.4, -2.6]].map(([dx, dz]) => new Brawler(scene, fx + dx, fz + dz));
+    const foes = [[-12, -11], [-6, -8.5], [1, -12], [7, -8.5], [-1, -14]].map(([dx, dz], i) => new Brawler(scene, fx + dx, fz + dz, i === 4 ? 0x8a1f18 : 0xe9e4d8, i));
     const reid = makeHuman({ coat: 0x4a4a3a, pants: 0x3a3a30, skin: 0x5c3a24, hat: false, hair: 0x0c0a08 });
-    reid.root.position.set(fx - 3.2, 0, fz - 8.5);
+    reid.root.position.set(fx - 16, 0, fz - 9);
     reid.root.rotation.y = Math.PI;
     reid.posed = true;
     reid.armL.rotation.x = reid.armR.rotation.x = 0.4;
@@ -689,7 +689,7 @@ const stages = {
     let over = false;
     return {
       title: "Save the Black guy",
-      objective: ["Two of them have *Thomas Reid*.", "Beat them. Press *F* or click.", "Then get him to the car."],
+      objective: ["More of the *KKK* have *Thomas Reid*.", "Beat them. Press *F* or click.", "Then get him to the car."],
       markers: [],
       update(dt) {
         const s = Math.sin(gameTime * 3);
@@ -702,6 +702,19 @@ const stages = {
           audio.sfx("punch");
           camShake = 0.25;
         }));
+        for (let a = 0; a < foes.length; a++) {
+          for (let b = a + 1; b < foes.length; b++) {
+            const dx = foes[b].pos.x - foes[a].pos.x, dz = foes[b].pos.z - foes[a].pos.z;
+            const dist = Math.hypot(dx, dz) || 0.001;
+            if (dist < 1.15) {
+              const push = (1.15 - dist) / 2;
+              foes[a].pos.x -= (dx / dist) * push;
+              foes[a].pos.z -= (dz / dist) * push;
+              foes[b].pos.x += (dx / dist) * push;
+              foes[b].pos.z += (dz / dist) * push;
+            }
+          }
+        }
         if (over) return;
         if (foes.every((f) => f.down)) {
           over = true;
@@ -766,12 +779,12 @@ const stages = {
       ? [
           "The KKCars are following you. Thomas Reid is in the car. Escape to the bridge.",
           "Stay on the south road. The bridge is ahead.",
-          "There. The bridge. Do not stop.",
+          "We planted explosives under the bridge, drive over and we'll blow it up.",
         ]
       : [
           "The KKCars are following you. Escape to the bridge.",
           "Stay on the south road. The bridge is ahead.",
-          "There. The bridge. Do not stop.",
+          "We planted explosives under the bridge, drive over and we'll blow it up.",
         ];
     const say = (text) => {
       ui.subtitle(CAST.jarvis, text, "voice");
@@ -784,8 +797,8 @@ const stages = {
         ? ["*Thomas Reid* is in the car.", "The *KKCars* are behind you.", "Drive to the *bridge*."]
         : ["They know who you are.", "The *KKCars* are behind you.", "Drive to the *bridge*."],
       markers: [{
-        pos: LM.bridge,
-        r: 16,
+        pos: { x: LM.bridge.x, z: LM.bridge.z - 32 },
+        r: 10,
         fast: true,
         onEnter: () => {
           if (done) return false;
@@ -795,7 +808,9 @@ const stages = {
           }
           done = true;
           ui.subtitle(null);
-          openDialogue(withReid ? "k_escaped_saved" : "k_escaped");
+          hunters.forEach((hunter) => { hunter.mesh.visible = false; });
+          stage.markers.forEach((m) => { if (m.mesh) m.mesh.visible = false; });
+          openDialogue("k_blast");
         },
       }],
       hunters,
@@ -803,7 +818,7 @@ const stages = {
         lineT = Math.max(0, lineT - dt);
         if (lineT === 0 && line > 0) ui.subtitle(null);
         const z = (player.car ? player.car.pos : player.pos).z;
-        const next = line === 0 ? 0 : line === 1 ? 760 : line === 2 ? 540 : -1;
+        const next = line === 0 ? 0 : line === 1 ? 760 : line === 2 ? 490 : -1;
         if (next >= 0 && (line === 0 || z < next)) {
           say(lines[line]);
           line += 1;
@@ -1248,7 +1263,7 @@ function updatePlayer(dt) {
     }
   }
 
-  player.pos.y = groundHeight(player.pos.x, player.pos.z) + player.jump;
+  player.pos.y = groundHeight(player.pos.x, player.pos.z) + bridgeHeight(player.pos.x, player.pos.z) + player.jump;
   player.model.root.position.copy(player.pos);
   player.model.root.rotation.y = player.heading;
   player.model.animate(dt, speed);
@@ -1285,7 +1300,8 @@ function updateCamera(dt) {
     const want = player.car.speed >= 0 ? player.car.heading : player.car.heading + Math.PI;
     camYaw = lerpAngle(camYaw, want, dt * 2.5);
   }
-  camTarget.lerp(new THREE.Vector3(tgt.x, (inCar ? 1.6 : 1.55) + (inCar ? 0 : tgt.y), tgt.z), Math.min(1, dt * 12));
+  const lift = inCar ? bridgeHeight(tgt.x, tgt.z) : tgt.y;
+  camTarget.lerp(new THREE.Vector3(tgt.x, (inCar ? 1.6 : 1.55) + lift, tgt.z), Math.min(1, dt * 12));
   let dist = inCar ? 9 : 5;
   const dir = new THREE.Vector3(Math.sin(camYaw) * Math.cos(camPitch), -Math.sin(camPitch), Math.cos(camYaw) * Math.cos(camPitch));
   for (let k = 0; k < 6; k++) {
@@ -1462,6 +1478,10 @@ function updateWorld(dt) {
   tickSignals(gameTime);
   ring.rotation.z += dt * 0.8;
   disc.material.opacity = 0.25 + Math.sin(tm * 3) * 0.1;
+  for (const s of scene.userData.riverFlow || []) {
+    s.position.x += dt * 6;
+    if (s.position.x > 78) s.position.x = -78;
+  }
   const pole = scene.userData.barberPole;
   if (pole) pole.material.map.offset.y = (tm * 0.4) % 1;
   const tower = scene.userData.towerLight;

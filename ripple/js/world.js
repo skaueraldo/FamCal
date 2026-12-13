@@ -1461,37 +1461,76 @@ function buildCityDetails(scene) {
   buildBridge(scene);
 }
 
+const BRIDGE_TOP = 1.2;
+const BRIDGE_DECK = 8;
+const BRIDGE_RAMP = 16;
+
+export function bridgeHeight(x, z) {
+  if (Math.abs(x) > 5.4) return 0;
+  const a = Math.abs(z - LM.bridge.z);
+  if (a <= BRIDGE_DECK) return BRIDGE_TOP;
+  if (a >= BRIDGE_DECK + BRIDGE_RAMP) return 0;
+  const t = (a - BRIDGE_DECK) / BRIDGE_RAMP;
+  const s = t * t * (3 - 2 * t);
+  return BRIDGE_TOP * (1 - s);
+}
+
 function buildBridge(scene) {
   const z = LM.bridge.z;
-  const waterM = new THREE.MeshLambertMaterial({ color: 0x1a333c });
+  const deep = new THREE.MeshLambertMaterial({ color: 0x123840 });
+  const water = new THREE.MeshLambertMaterial({ color: 0x1c5560 });
+  const streak = new THREE.MeshLambertMaterial({ color: 0x2f7c86, transparent: true, opacity: 0.4 });
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(160, 0.14, 30), deep);
+  bed.position.set(0, 0.07, z);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(160, 0.08, 22), water);
+  sheet.position.set(0, 0.14, z);
+  scene.add(bed, sheet);
+  const flows = [];
+  for (let i = 0; i < 8; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(14, 0.03, 0.28), streak);
+    s.position.set(-76 + i * 20, 0.2, z + ((i % 4) - 1.5) * 3.2);
+    scene.add(s);
+    flows.push(s);
+  }
+  scene.userData.riverFlow = flows;
+
   const wood = new THREE.MeshLambertMaterial({ color: 0x6d5642 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x2e2822 });
-  const bank = (x, w) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 26), waterM);
-    m.position.set(x, 0.025, z);
-    scene.add(m);
-    addBox(x - w / 2, x + w / 2, z - 13, z + 13);
-  };
-  bank(-29, 42);
-  bank(29, 42);
-  const deck = new THREE.Mesh(new THREE.PlaneGeometry(10, 18), wood);
-  deck.rotation.x = -Math.PI / 2;
-  deck.position.set(0, 0.05, z);
+  const stone = new THREE.MeshLambertMaterial({ color: 0x6a655c });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(10, 0.24, BRIDGE_DECK * 2), wood);
+  deck.position.set(0, BRIDGE_TOP - 0.12, z);
   scene.add(deck);
+  const span = Math.hypot(BRIDGE_RAMP, BRIDGE_TOP);
+  const ang = Math.atan2(BRIDGE_TOP, BRIDGE_RAMP);
+  for (const sign of [-1, 1]) {
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(10, 0.22, span), wood);
+    ramp.rotation.x = sign * ang;
+    ramp.position.set(0, BRIDGE_TOP / 2, z + sign * (BRIDGE_DECK + BRIDGE_RAMP / 2));
+    scene.add(ramp);
+  }
+  for (const dz of [-4, 4]) {
+    for (const dx of [-3.2, 3.2]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.7, BRIDGE_TOP - 0.1, 0.7), stone);
+      pier.position.set(dx, (BRIDGE_TOP - 0.1) / 2, z + dz);
+      scene.add(pier);
+    }
+  }
   for (const side of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 18), dark);
-    rail.position.set(side * 4.8, 0.95, z);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, BRIDGE_DECK * 2 + 2), dark);
+    rail.position.set(side * 4.7, BRIDGE_TOP + 0.45, z);
     scene.add(rail);
-    for (const dz of [-7, 0, 7]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.35, 0.22), dark);
-      post.position.set(side * 4.8, 0.7, z + dz);
+    for (const dz of [-6, 0, 6]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 0.22), dark);
+      post.position.set(side * 4.7, BRIDGE_TOP + 0.4, z + dz);
       scene.add(post);
     }
   }
+  addBox(-90, -5.6, z - 15, z + 15);
+  addBox(5.6, 90, z - 15, z + 15);
   const lamp = new THREE.PointLight(0xffe2b0, 18, 28, 1.4);
-  lamp.position.set(0, 3.2, z);
+  lamp.position.set(0, BRIDGE_TOP + 3.2, z);
   scene.add(lamp);
-  roadBoard(scene, "BRIDGE", 7.2, z + 14, Math.PI);
+  roadBoard(scene, "BRIDGE", 7.2, z + BRIDGE_DECK + BRIDGE_RAMP + 4, Math.PI);
 }
 
 export function groundHeight(x, z) {

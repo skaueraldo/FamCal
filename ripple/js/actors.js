@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, PITCH, ROAD } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, bridgeHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, PITCH, ROAD } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -588,6 +588,7 @@ export class Car {
     this.topSpeed = tops[type] || 30;
     this.accel = accels[type] || 13;
     this.color = color;
+    this.mesh.rotation.order = "YXZ";
     this.mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(this.mesh);
     this.sync(0);
@@ -635,8 +636,13 @@ export class Car {
     return impact;
   }
   sync(dt) {
-    this.mesh.position.set(this.pos.x, 0, this.pos.z);
+    const y = bridgeHeight(this.pos.x, this.pos.z);
+    this.mesh.position.set(this.pos.x, y, this.pos.z);
     this.mesh.rotation.y = this.heading;
+    const f = this.forward();
+    const nose = bridgeHeight(this.pos.x + f.x * 1.6, this.pos.z + f.z * 1.6);
+    const tail = bridgeHeight(this.pos.x - f.x * 1.6, this.pos.z - f.z * 1.6);
+    this.mesh.rotation.x = Math.atan2(tail - nose, 3.2);
     for (const w of this.mesh.userData.wheels) {
       w.w.rotation.x += (this.speed * dt) / 0.42;
       if (w.front) w.holder.rotation.y = this.steer;
@@ -839,18 +845,19 @@ export class Traffic {
 }
 
 export class Brawler {
-  constructor(scene, x, z, color = 0xe9e4d8) {
+  constructor(scene, x, z, color = 0xe9e4d8, slot = 0) {
     this.model = makeRobed(color);
     this.pos = new THREE.Vector3(x, 0, z);
     this.heading = 0;
-    this.hp = 100;
+    this.hp = 130;
+    this.slot = slot;
     this.state = "ok";
     this.vx = 0;
     this.vz = 0;
     this.fallen = 0;
     this.downT = 0;
     this.hitCd = 0;
-    this.cool = 1 + Math.random();
+    this.cool = 0.35 + slot * 0.22;
     this.stagger = 0;
     this.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.model.root);
@@ -893,18 +900,24 @@ export class Brawler {
       if (this.state === "hurt") m.body.rotation.x = 0.28;
       return;
     }
-    const pace = this.state === "hurt" ? 1.7 : 3.1;
-    if (d > 1.3) {
-      this.pos.x += (dx / d) * pace * dt;
-      this.pos.z += (dz / d) * pace * dt;
+    const pace = this.state === "hurt" ? 2.05 : 3.5;
+    const nd = d || 1;
+    const side = (this.slot - 2) * 1.25;
+    const rx = Math.cos(this.heading), rz = -Math.sin(this.heading);
+    const gx = player.x - (dx / nd) * 1.05 + rx * side;
+    const gz = player.z - (dz / nd) * 1.05 + rz * side;
+    const gx0 = gx - this.pos.x, gz0 = gz - this.pos.z, gd = Math.hypot(gx0, gz0);
+    if (d > 1.35) {
+      this.pos.x += (gx0 / (gd || 1)) * pace * dt;
+      this.pos.z += (gz0 / (gd || 1)) * pace * dt;
       resolveCircle(this.pos, 0.4);
       m.animate(dt, pace);
     } else {
       m.animate(dt, 0);
       if (this.cool <= 0) {
-        this.cool = 1.1 + Math.random() * 0.5;
+        this.cool = 0.82 + Math.random() * 0.28;
         m.punchT = 0.25;
-        onHitPlayer(8);
+        onHitPlayer(11);
       }
     }
     if (this.state === "hurt") m.body.rotation.x = 0.28;

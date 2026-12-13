@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LM, groundHeight, blockCenter } from "./world.js";
-import { makeHuman, makeRobed, randomCivilian, lam } from "./actors.js";
+import { makeHuman, makeRobed, randomCivilian, lam, Car } from "./actors.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const HEAD = 1.68;
@@ -858,6 +858,99 @@ export function buildSet(name, ctx) {
         },
       };
       cams.judge = front(actors.judge, 2.3, 0.3);
+      break;
+    }
+    case "blast": {
+      const z = LM.bridge.z;
+      park(0, z - 38, Math.PI);
+      const kk = [0x141416, 0x2a120e].map((color, i) => {
+        const car = new Car(scene, color, i ? 2.1 : -2.1, z + 30 + i * 7, Math.PI, "sedan");
+        const rider = makeRobed(i ? 0x8a1f18 : 0xe9e4d8);
+        rider.root.scale.setScalar(0.7);
+        rider.root.position.set(0, 0.55, -0.15);
+        car.mesh.add(rider.root);
+        car.sync(0);
+        cleanups.push(() => scene.remove(car.mesh));
+        return car;
+      });
+      const remote = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.32), lam(0x23262a));
+      const button = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.07), new THREE.MeshBasicMaterial({ color: 0xc41818 }));
+      button.position.set(0, 0.05, 0.04);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.28), lam(0xc49a78));
+      hand.position.set(0, -0.015, -0.02);
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.09), lam(0xb88868));
+      thumb.position.set(0.1, 0.04, 0.02);
+      remote.add(box, button, hand, thumb);
+      remote.position.set(2.8, 1.55, z - 38);
+      remote.rotation.y = -0.6;
+      scene.add(remote);
+      cleanups.push(() => scene.remove(remote));
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff6414, transparent: true, opacity: 0.94 });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0 });
+      const flames = [];
+      const addFlames = (parent, spots, y) => {
+        const g = new THREE.Group();
+        for (const [sx, sy, sz] of spots) {
+          const f = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 7), flameMat);
+          f.position.set(sx, sy, sz);
+          const c = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), coreMat);
+          c.position.set(sx, sy + 0.15, sz);
+          g.add(f, c);
+          flames.push(f, c);
+        }
+        g.position.y = y;
+        g.visible = false;
+        parent.add(g);
+        return g;
+      };
+      const deckFire = addFlames(scene, [[0, 0.7, 0], [-2.2, 0.55, 2.5], [2.4, 0.6, -2], [0, 1.3, 1], [-3, 0.8, -3.5], [3.1, 0.85, 3.4], [0, 0.65, -5]], 0);
+      deckFire.position.set(0, 1.2, z);
+      const carFires = kk.map((car) => addFlames(car.mesh, [[0, 1.15, 0.2], [-0.5, 1.4, -0.6], [0.45, 1.25, 0.8]], 0));
+      const light = new THREE.PointLight(0xff5414, 0, 48, 1.25);
+      light.position.set(0, 4, z);
+      scene.add(light);
+      cleanups.push(() => { scene.remove(deckFire); scene.remove(light); });
+      let elapsed = 0;
+      let pressing = false;
+      let blown = false;
+      tick = (dt) => {
+        elapsed += dt;
+        if (!blown) {
+          kk.forEach((car, i) => {
+            const goal = z + i * 3.2;
+            if (car.pos.z > goal) car.pos.z = Math.max(goal, car.pos.z - 12 * dt);
+            car.sync(dt);
+          });
+        }
+        if (pressing) button.position.y = 0.03;
+        if (blown) {
+          flames.forEach((m, i) => {
+            const s = 1 + Math.sin(elapsed * 16 + i) * 0.2;
+            m.scale.set(s, 1 + Math.sin(elapsed * 19 + i * 1.3) * 0.35, s);
+          });
+          light.intensity = 150 + Math.sin(elapsed * 22) * 35;
+        }
+      };
+      const ignite = () => {
+        if (blown) return;
+        blown = true;
+        pressing = true;
+        button.material.color.setHex(0xffe14a);
+        deckFire.visible = true;
+        carFires.forEach((g) => { g.visible = true; });
+        light.intensity = 170;
+      };
+      cams.follow = shot([14, 4.2, z - 18], [0, 1.6, z + 8], [12, 3.5, z - 8], 50, 6);
+      cams.remote = {
+        ...shot([3.35, 1.95, z - 39.1], [2.8, 1.58, z - 38], [3.2, 1.9, z - 38.7], 32, 2.5),
+        enter: () => { pressing = true; },
+      };
+      cams.blast = {
+        ...shot([7, 3.4, z - 52], [0, 1.8, z], [5, 3.1, z - 46], 50, 5),
+        enter: ignite,
+      };
+      cams.wide = cams.blast;
       break;
     }
     default: {
