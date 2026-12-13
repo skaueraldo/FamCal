@@ -364,8 +364,7 @@ export const nodes = {
     where: "The bridge",
     lines: [
       ["~", "The KKCars follow you onto the bridge.", "follow"],
-      ["jarvis", "Now.", "remote"],
-      ["!", "The bridge and the cars burst into flames.", "blast"],
+      ["!", "The bridge and the cars explode.", "blast"],
     ],
     choices: (s) => [{ go: s.has("saved") && !s.has("fightLost") && !s.has("reidDead") ? "k_escaped_saved" : "k_escaped" }],
   },
@@ -487,9 +486,9 @@ export const nodes = {
     set: "steps",
     lines: [
       ["guard", "A message. Fine. Be quick."],
-      ["jarvis", "You are in. Now find the room where they are voting."],
+      ["jarvis", "The door is open. Find the room the bill is being passed in."],
     ],
-    choices: [{ then: "inside" }],
+    choices: [{ do: (s) => s.set("doorOpen"), then: "plaza" }],
   },
 
   vote_bribe: {
@@ -497,19 +496,19 @@ export const nodes = {
     lines: [
       ["~", "He looks at the money. Then he looks at the door."],
       ["guard", "I did not see you. Go."],
-      ["jarvis", "You are in. Now find the room where they are voting."],
+      ["jarvis", "The door is open. Find the room the bill is being passed in."],
     ],
-    choices: [{ then: "inside" }],
+    choices: [{ do: (s) => s.set("doorOpen"), then: "plaza" }],
   },
 
   vote_snuck: {
     set: "side",
-    where: "The side door",
+    where: "The left side",
     lines: [
-      ["~", "The side door is open a little. No one is looking."],
-      ["jarvis", "You are in. Now find the room where they are voting."],
+      ["~", "The guards do not see you."],
+      ["jarvis", "The door is open. Find the room the bill is being passed in."],
     ],
-    choices: [{ then: "inside" }],
+    choices: [{ do: (s) => s.set("doorOpen"), then: "plaza" }],
   },
 
   vote_chamber: {
@@ -547,7 +546,7 @@ export const nodes = {
       ["~", "You hold up a photo.", "photo"],
       ["perkins", "This is Kamala Harris.", "photo"],
       ["judge", "Hell nah, we have to stop this.", "judge"],
-      ["~", "He grabs the bill and tears it apart. The lines on it are not words.", "tear"],
+      ["~", "He grabs the bill and tears it apart.", "tear"],
       ["~", "The bill is in pieces. Women cannot vote."],
       ["jarvis", "You did it. You saved the world."],
     ],

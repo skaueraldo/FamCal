@@ -224,15 +224,15 @@ for (let k = 0; k < 192; k++) {
 for (let k = 0; k < 32; k++) {
   const b = blockCenter(Math.floor(rand() * N), Math.floor(rand() * N));
   const side = rand() < 0.5 ? 1 : -1;
-  cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2, cityType()));
+  cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 36.1, Math.PI / 2, cityType()));
 }
 const superSpots = [
   [HALF - 30, -HALF + 18, Math.PI / 2, 0xc8102e],
   [-HALF + 24, HALF - 40, 0, 0xf4f4f4],
-  [roadCenter(2) + 4.2, roadCenter(4) + 18, 0, 0xe2b00a],
-  [roadCenter(6) - 4.2, roadCenter(3) - 16, Math.PI, 0x14171c],
-  [roadCenter(5) + 4.2, roadCenter(7) - 14, 0, 0x1d4e89],
-  [roadCenter(1) - 4.2, roadCenter(2) + 20, Math.PI, 0xc5ccd4],
+  [roadCenter(2) + 6.6, roadCenter(4) + 18, 0, 0xe2b00a],
+  [roadCenter(6) - 6.6, roadCenter(3) - 16, Math.PI, 0x14171c],
+  [roadCenter(5) + 6.6, roadCenter(7) - 14, 0, 0x1d4e89],
+  [roadCenter(1) - 6.6, roadCenter(2) + 20, Math.PI, 0xc5ccd4],
 ];
 for (const [x, z, heading, color] of superSpots) cars.push(new Car(scene, color, x, z, heading, "supercar"));
 cars.push(new Car(scene, 0x3e6a34, 16, HALF + 90, 0, "tractor"));
@@ -761,7 +761,7 @@ const stages = {
       passenger.root.position.set(0.42, 0.42, 0.05);
       car.mesh.add(passenger.root);
     }
-    const hunters = [18, 32].map((back, i) => {
+    const hunters = [10, 18].map((back, i) => {
       const hunter = new Car(scene, i ? 0x141416 : 0x0e0e10, car.pos.x, car.pos.z + back, Math.PI, "sedan");
       hunter.kind = "locked";
       const rider = makeRobed();
@@ -829,17 +829,27 @@ const stages = {
         const fx = Math.sin(heading), fz = Math.cos(heading);
         const rx = Math.cos(heading), rz = -Math.sin(heading);
         hunters.forEach((hunter, i) => {
-          const side = (i - 0.5) * 7;
-          const goal = { x: q.x - fx * 16 + rx * side, z: q.z - fz * 16 + rz * side };
+          const back = 9 + i * 7;
+          const side = i === 0 ? -2.2 : 2.2;
+          const goal = { x: q.x - fx * back + rx * side, z: q.z - fz * back + rz * side };
           const input = chaseInput(hunter, goal, dt);
           const d = Math.hypot(hunter.pos.x - q.x, hunter.pos.z - q.z);
-          if (d < 14) {
+          if (d < 8) {
             input.throttle = 0.35;
-            input.brake = Math.min(1, (14 - d) / 6);
+            input.brake = Math.min(1, (8 - d) / 4);
           }
           const impact = hunter.drive(dt, input, d < 24 ? 20 : 27);
           if (impact > 6) audio.sfx("crash");
           hunter.catchT = d < 6.5 ? hunter.catchT + dt : Math.max(0, hunter.catchT - dt * 0.6);
+          if (hunters.length === 2) {
+            const sep = separateCars(hunters[0], hunters[1]);
+            if (sep) {
+              const rear = (hunters[0].pos.x - hunters[1].pos.x) * fx + (hunters[0].pos.z - hunters[1].pos.z) * fz > 0 ? hunters[1] : hunters[0];
+              rear.pos.x -= fx * (sep.overlap + 0.4);
+              rear.pos.z -= fz * (sep.overlap + 0.4);
+              rear.sync(0);
+            }
+          }
           if (hunter.catchT > 2.4) {
             hunter.catchT = 0;
             ui.toast("They are on you.", "down");
@@ -954,43 +964,57 @@ const stages = {
 
   inside: () => {
     const ox = 1600, oz = 1600;
+    const len = 36;
+    const z0 = oz - len / 2, z1 = oz + len / 2;
     const hall = new THREE.Group();
     const wallM = new THREE.MeshLambertMaterial({ color: 0xe7e2d6 });
-    const floorM = new THREE.MeshLambertMaterial({ color: 0x6a5c48 });
+    const floorM = new THREE.MeshLambertMaterial({ color: 0x6a5344 });
     const doorM = new THREE.MeshLambertMaterial({ color: 0x3a2a1c });
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 24), floorM);
+    const trimM = new THREE.MeshLambertMaterial({ color: 0xcfc8ba });
+    const rugM = new THREE.MeshLambertMaterial({ color: 0x6a1a2a });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, len), floorM);
     floor.position.set(ox, 0.1, oz);
-    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 24), wallM);
-    ceiling.position.set(ox, 3.4, oz);
-    hall.add(floor, ceiling);
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, len), wallM);
+    ceiling.position.set(ox, 3.5, oz);
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, len - 3), rugM);
+    rug.position.set(ox, 0.22, oz);
+    hall.add(floor, ceiling, rug);
     const wall = (x, y, z, w, h, d) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM);
       m.position.set(x, y, z);
       hall.add(m);
     };
-    wall(ox, 1.7, oz - 12, 10, 3.4, 0.3);
-    wall(ox - 5, 1.7, oz, 0.3, 3.4, 24);
-    wall(ox + 5, 1.7, oz, 0.3, 3.4, 24);
-    wall(ox, 1.7, oz + 12, 3.2, 3.4, 0.3);
-    wall(ox - 3.4, 1.7, oz + 12, 1.6, 3.4, 0.3);
-    wall(ox + 3.4, 1.7, oz + 12, 1.6, 3.4, 0.3);
-    const doors = [
-      { x: ox - 3.2, name: "empty" },
-      { x: ox, name: "empty" },
-      { x: ox + 3.2, name: "vote" },
-    ];
-    for (const d of doors) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.4, 0.12), doorM);
-      door.position.set(d.x, 1.2, oz + 11.8);
-      hall.add(door);
+    wall(ox - 3.05, 1.7, oz, 0.3, 3.4, len);
+    wall(ox + 3.05, 1.7, oz, 0.3, 3.4, len);
+    wall(ox, 1.7, z0, 6.4, 3.4, 0.3);
+    wall(ox, 1.7, z1, 6.4, 3.4, 0.3);
+    const addDoor = (x, z, yaw) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = yaw;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.08), doorM);
+      leaf.position.y = 1.22;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.1), trimM);
+      top.position.y = 2.45;
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.45, 0.1), trimM);
+      sideL.position.set(-0.58, 1.22, 0);
+      const sideR = sideL.clone();
+      sideR.position.x = 0.58;
+      g.add(leaf, top, sideL, sideR);
+      hall.add(g);
+    };
+    const spots = [-12, -4, 4, 12];
+    for (const dz of spots) {
+      addDoor(ox - 2.88, oz + dz, Math.PI / 2);
+      addDoor(ox + 2.88, oz + dz, Math.PI / 2);
     }
-    const glow = new THREE.PointLight(0xffc56a, 8, 6, 1.6);
-    glow.position.set(ox + 3.2, 0.35, oz + 11.2);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
-    bulb.position.copy(glow.position);
-    const lamp = new THREE.PointLight(0xfff1d4, 14, 18, 1.4);
-    lamp.position.set(ox, 3, oz);
-    hall.add(glow, bulb, lamp);
+    addDoor(ox, z0 + 0.22, 0);
+    addDoor(ox, z1 - 0.22, 0);
+    for (const dz of [-10, 0, 10]) {
+      const lamp = new THREE.PointLight(0xfff1d4, 10, 12, 1.5);
+      lamp.position.set(ox, 3.15, oz + dz);
+      hall.add(lamp);
+    }
     scene.add(hall);
     const boxes = [];
     const box = (minX, maxX, minZ, maxZ) => {
@@ -998,32 +1022,41 @@ const stages = {
       colliders.push(b);
       boxes.push(b);
     };
-    box(ox - 5.2, ox + 5.2, oz - 12.2, oz - 11.6);
-    box(ox - 5.3, ox - 4.7, oz - 12, oz + 12);
-    box(ox + 4.7, ox + 5.3, oz - 12, oz + 12);
-    box(ox - 5.2, ox - 4.0, oz + 11.6, oz + 12.3);
-    box(ox - 1.2, ox + 1.2, oz + 11.6, oz + 12.3);
-    box(ox + 4.0, ox + 5.2, oz + 11.6, oz + 12.3);
-    teleport(ox, oz - 8, 0);
+    box(ox - 3.3, ox - 2.8, z0, z1);
+    box(ox + 2.8, ox + 3.3, z0, z1);
+    box(ox - 3.3, ox + 3.3, z0 - 0.3, z0 + 0.2);
+    box(ox - 3.3, ox + 3.3, z1 - 0.2, z1 + 0.3);
+    teleport(ox, z0 + 3.2, 0);
     let told = 0;
-    const wrong = () => {
+    const shut = () => {
       const now = performance.now();
-      if (now - told > 1600) {
+      if (now - told > 1400) {
         told = now;
-        ui.toast("This is not the voting room.");
+        ui.toast("This door will not open.");
       }
       return false;
     };
+    const markers = [];
+    for (const side of [-1, 1]) {
+      for (const dz of spots) {
+        markers.push({ pos: { x: ox + side * 2.15, z: oz + dz }, r: 1.05, onEnter: shut });
+      }
+    }
+    markers.push({ pos: { x: ox, z: z1 - 1.7 }, r: 1.2, onEnter: () => openDialogue("vote_chamber") });
+    let fit = false;
     return {
       title: "Save the World",
-      objective: ["Find the room where they are voting.", "One door has a light under it."],
-      markers: [
-        { pos: { x: ox - 3.2, z: oz + 10.2 }, r: 1.3, onEnter: wrong },
-        { pos: { x: ox, z: oz + 10.2 }, r: 1.3, onEnter: wrong },
-        { pos: { x: ox + 3.2, z: oz + 10.2 }, r: 1.3, onEnter: () => openDialogue("vote_chamber") },
-      ],
+      objective: ["Find the room the bill is being passed in."],
+      markers,
       update() {
         player.model.root.position.y = 0;
+        if (fit) return;
+        fit = true;
+        for (const m of stage.markers) {
+          const beam = m.mesh.children[0];
+          beam.scale.y = 0.08;
+          beam.position.y = 1.6;
+        }
       },
       cleanup: () => {
         scene.remove(hall);
@@ -1038,42 +1071,57 @@ const stages = {
   plaza: () => {
     const women = rallyCrowd();
     const door = LM.congressDoor;
+    const open = S.has("doorOpen");
+    const gates = scene.userData.congressDoors;
+    if (gates && open) {
+      gates.left.rotation.y = -1.45;
+      gates.right.rotation.y = 1.45;
+    }
     const face = Math.PI;
+    const spread = open ? 8.5 : 5;
     const guards = [
-      new Guard(scene, [{ x: door.x - 5, z: door.z }, { x: door.x - 5, z: door.z }], face),
-      new Guard(scene, [{ x: door.x + 5, z: door.z }, { x: door.x + 5, z: door.z }], face),
+      new Guard(scene, [{ x: door.x - spread, z: door.z }, { x: door.x - spread, z: door.z }], face),
+      new Guard(scene, [{ x: door.x + spread, z: door.z }, { x: door.x + spread, z: door.z }], face),
     ];
-    guards.forEach((g) => { g.range = 12; g.cone.scale.set(12 / 13, 1, 12 / 13); });
+    guards.forEach((g) => {
+      g.range = open ? 0 : 12;
+      g.cone.visible = !open;
+      if (!open) g.cone.scale.set(12 / 13, 1, 12 / 13);
+    });
     let told = 0;
     return {
       title: "Save the World",
-      objective: [
-        "Find a way in.",
-        "Sneak in on the *left side* path.",
-        "Or walk up to a guard. Talk your way in, or pay him.",
-      ],
-      markers: [
-        {
-          pos: door,
-          r: 3.2,
-          onEnter: () => openDialogue("vote_gate"),
-        },
-        {
-          pos: LM.congressSide,
-          r: 2.6,
-          onEnter: () => {
-            if (guards.some((g) => g.sees(player.pos))) {
-              const now = performance.now();
-              if (now - told > 3500) {
-                told = now;
-                ui.toast("A guard can see you. Walk wide.");
-              }
-              return false;
-            }
-            openDialogue("vote_snuck");
+      objective: open
+        ? ["Find the room the bill is being passed in.", "The front door is open. Walk through."]
+        : [
+          "Find a way in.",
+          "Sneak in on the *left side* path.",
+          "Or walk up to a guard. Talk your way in, or pay him.",
+        ],
+      markers: open
+        ? [{ pos: { x: door.x, z: door.z + 6 }, r: 1.7, onEnter: () => setStage("inside") }]
+        : [
+          {
+            pos: door,
+            r: 3.2,
+            onEnter: () => openDialogue("vote_gate"),
           },
-        },
-      ],
+          {
+            pos: LM.congressSide,
+            r: 2.6,
+            onEnter: () => {
+              if (guards.some((g) => g.sees(player.pos))) {
+                const now = performance.now();
+                if (now - told > 3500) {
+                  told = now;
+                  ui.toast("A guard can see you. Walk wide.");
+                }
+                return false;
+              }
+              openDialogue("vote_snuck");
+            },
+          },
+        ],
       guards,
       update(dt) {
         guards.forEach((g) => g.update(dt));
@@ -1455,6 +1503,24 @@ function updateWorld(dt) {
     if (!t.car.mesh.visible || Math.abs(t.car.speed) < 4) return;
     for (const p of peds) if (p.model.root.visible) runOver(p, t.car);
   });
+  for (let a = 0; a < traffic.length; a++) {
+    const A = traffic[a];
+    if (!A.car.mesh.visible) continue;
+    for (let b = a + 1; b < traffic.length; b++) {
+      const B = traffic[b];
+      if (!B.car.mesh.visible) continue;
+      const dx = A.car.pos.x - B.car.pos.x, dz = A.car.pos.z - B.car.pos.z;
+      if (dx * dx + dz * dz > 30) continue;
+      const sep = separateCars(A.car, B.car);
+      if (!sep) continue;
+      const f = B.car.forward();
+      const rear = dx * f.x + dz * f.z > 0 ? B : A;
+      rear.t -= sep.overlap + 0.8;
+      rear.place();
+      rear.car.heading = rear.tangent();
+      rear.car.sync(0);
+    }
+  }
   for (const p of peds) {
     const far = Math.abs(p.pos.x - q.x) > 160 || Math.abs(p.pos.z - q.z) > 160;
     p.model.root.visible = !far;
@@ -1480,7 +1546,8 @@ function updateWorld(dt) {
   disc.material.opacity = 0.25 + Math.sin(tm * 3) * 0.1;
   for (const s of scene.userData.riverFlow || []) {
     s.position.x += dt * 6;
-    if (s.position.x > 78) s.position.x = -78;
+    const limit = s.userData.flowLimit || 78;
+    if (s.position.x > limit) s.position.x = -limit;
   }
   const pole = scene.userData.barberPole;
   if (pole) pole.material.map.offset.y = (tm * 0.4) % 1;
@@ -1579,7 +1646,7 @@ function startScreen() {
       h("img", { src: "img/team-poster.jpg", alt: "" })),
     h("div", { class: "screen menu" },
       h("h1", {}, "Alter History"),
-      h("div", { class: "tag" }, "Change history how you like."),
+      h("div", { class: "tag" }, "Join the KKK, save Kirk, and change history"),
       h("div", { class: "tabs" },
         h("button", { class: "tab" + (menuTab === "missions" ? " on" : ""), onclick: () => { menuTab = "missions"; startScreen(); } }, "Missions"),
         h("button", { class: "tab" + (menuTab === "look" ? " on" : ""), onclick: () => { menuTab = "look"; startScreen(); } }, "Appearance")),
@@ -1607,8 +1674,8 @@ function startScreen() {
 
 function missionScreen() {
   ui.overlay(
+    returnButton(),
     h("div", { class: "screen" },
-      h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
       h("h2", {}, "Get into the KKK"),
       h("p", { class: "brief" }, "Your job is to get into the KKK. Do not make them suspicious. Save the people they want to burn. You are John Perkins. You sell insurance. People do not look at you twice."),
@@ -1620,11 +1687,11 @@ function missionScreen() {
 
 function voteScreen() {
   ui.overlay(
+    returnButton(),
     h("div", { class: "screen" },
-      h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Washington, D.C. 1919"),
       h("h2", {}, "Save the World"),
-      h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Then find the room where they are voting. If the bill dies, women cannot vote, and you saved the world."),
+      h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Then find the room the bill is being passed in. If the bill dies, women cannot vote, and you saved the world."),
       h("div", { class: "note" }, "You can sneak around the left side. You can talk your way in. You can pay a guard. Then you have to convince the men inside."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-vote", onclick: beginVote }, "Begin")));
@@ -1672,7 +1739,7 @@ function beginVote() {
 function hearCrowd() {
   if (!audio.crowdActive()) return;
   const node = cinema.node;
-  const inside = node === "vote_chamber" || node === "vote_why" || node === "vote_proof" || node === "vote_won" || node === "vote_lost" || player.model.root.position.y < -20;
+  const inside = stage?.id === "inside" || node === "vote_chamber" || node === "vote_why" || node === "vote_proof" || node === "vote_won" || node === "vote_lost" || player.model.root.position.y < -20;
   const p = cinema.active ? camera.position : (player.car ? player.car.pos : player.pos);
   audio.crowdHear(Math.hypot(p.x - LM.congress.x, p.z - (LM.congress.z - 36)), inside);
 }

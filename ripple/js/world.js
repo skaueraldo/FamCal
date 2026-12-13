@@ -1004,21 +1004,89 @@ function buildCongress(scene) {
     scene.add(flag);
     circles.push({ x: c.x + s * 20, z: c.z - d / 2 - 4, r: 0.2 });
   }
+  const doorM = new THREE.MeshLambertMaterial({ color: 0x3a2a1c });
+  const brass = new THREE.MeshLambertMaterial({ color: 0xb08a3e });
+  const frontZ = c.z - d / 2 - 0.12;
+  const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.85, 0.28), trim);
+  const jambL = jamb.clone();
+  jambL.position.set(c.x - 1.62, 1.9, frontZ);
+  const jambR = jamb.clone();
+  jambR.position.set(c.x + 1.62, 1.9, frontZ);
+  const doorTop = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.28, 0.28), trim);
+  doorTop.position.set(c.x, 3.78, frontZ);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 0.7), trim);
+  sill.position.set(c.x, 0.08, frontZ - 0.2);
+  scene.add(jambL, jambR, doorTop, sill);
+  const hinges = {};
+  for (const side of [-1, 1]) {
+    const hinge = new THREE.Group();
+    hinge.position.set(c.x + side * 1.48, 0, frontZ);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.35, 3.45, 0.1), doorM);
+    leaf.position.set(-side * 0.68, 1.78, 0);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.08), brass);
+    handle.position.set(-side * 1.18, 1.6, 0.08);
+    hinge.add(leaf, handle);
+    scene.add(hinge);
+    hinges[side < 0 ? "left" : "right"] = hinge;
+  }
+  scene.userData.congressDoors = hinges;
   const wallM = new THREE.MeshLambertMaterial({ color: 0xc8c2b4 });
+  const iron = new THREE.MeshLambertMaterial({ color: 0x2a2c30 });
   const x0 = c.x - 70, x1 = c.x + 70, z0 = c.z - 88, z1 = c.z + 36;
+  const tall = 4.6;
   const wall = (x, z, w, d) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.15, d), wallM);
-    mesh.position.set(x, 0.58, z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, tall, d), wallM);
+    mesh.position.set(x, tall / 2, z);
     scene.add(mesh);
   };
-  wall((x0 + x1) / 2, z0, x1 - x0, 1.2);
-  wall((x0 + x1) / 2, z1, x1 - x0, 1.2);
-  wall(x0, (z0 + z1) / 2, 1.2, z1 - z0);
-  wall(x1, (z0 + z1) / 2, 1.2, z1 - z0);
-  addBox(x0 - 0.6, x1 + 0.6, z0 - 0.8, z0 + 0.8);
-  addBox(x0 - 0.6, x1 + 0.6, z1 - 0.8, z1 + 0.8);
-  addBox(x0 - 0.8, x0 + 0.8, z0, z1);
-  addBox(x1 - 0.8, x1 + 0.8, z0, z1);
+  const gate = 9;
+  wall((x0 + c.x - gate / 2) / 2, z0, c.x - gate / 2 - x0, 1.4);
+  wall((x1 + c.x + gate / 2) / 2, z0, x1 - (c.x + gate / 2), 1.4);
+  wall((x0 + x1) / 2, z1, x1 - x0, 1.4);
+  wall(x0, (z0 + z1) / 2, 1.4, z1 - z0);
+  wall(x1, (z0 + z1) / 2, 1.4, z1 - z0);
+  const span = gate - 0.5;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(gate + 2.4, 0.7, 1.7), wallM);
+  lintel.position.set(c.x, tall + 0.2, z0);
+  scene.add(lintel);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(span, 0.28, 0.22), iron);
+  rail.position.set(c.x, tall - 0.35, z0);
+  scene.add(rail);
+  const mid = new THREE.Mesh(new THREE.BoxGeometry(span, 0.16, 0.2), iron);
+  mid.position.set(c.x, tall * 0.46, z0);
+  scene.add(mid);
+  for (let k = -4; k <= 4; k++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.18, tall - 0.55, 0.18), iron);
+    bar.position.set(c.x + k * (span / 8.2), (tall - 0.55) / 2, z0);
+    scene.add(bar);
+  }
+  for (const side of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(1.15, tall + 1.3, 1.45), wallM);
+    post.position.set(c.x + side * (gate / 2 + 0.35), (tall + 1.3) / 2, z0);
+    scene.add(post);
+  }
+  addBox(x0 - 0.8, x1 + 0.8, z0 - 0.9, z0 + 0.9);
+  addBox(x0 - 0.8, x1 + 0.8, z1 - 0.9, z1 + 0.9);
+  addBox(x0 - 0.9, x0 + 0.9, z0, z1);
+  addBox(x1 - 0.9, x1 + 0.9, z0, z1);
+  const hill = new THREE.MeshLambertMaterial({ color: 0x5c6358, flatShading: true });
+  const ring = [
+    [0, 118, 84, 1.05],
+    [-64, 102, 46, 1.15],
+    [64, 102, 46, 1.15],
+    [-158, -6, 62, 0.78],
+    [158, -6, 62, 0.78],
+    [-128, -158, 48, 0.62],
+    [128, -158, 48, 0.62],
+    [0, -188, 70, 0.7],
+  ];
+  for (const [dx, dz, r, sy] of ring) {
+    const peak = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), hill);
+    peak.scale.set(1, sy, 0.86);
+    peak.position.set(c.x + dx, 0, c.z + dz);
+    scene.add(peak);
+    circles.push({ x: c.x + dx, z: c.z + dz, r: r * 0.72 });
+  }
 }
 
 function buildMountain(scene) {
@@ -1480,15 +1548,16 @@ function buildBridge(scene) {
   const deep = new THREE.MeshLambertMaterial({ color: 0x123840 });
   const water = new THREE.MeshLambertMaterial({ color: 0x1c5560 });
   const streak = new THREE.MeshLambertMaterial({ color: 0x2f7c86, transparent: true, opacity: 0.4 });
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(160, 0.14, 30), deep);
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(480, 0.14, 36), deep);
   bed.position.set(0, 0.07, z);
-  const sheet = new THREE.Mesh(new THREE.BoxGeometry(160, 0.08, 22), water);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(480, 0.08, 26), water);
   sheet.position.set(0, 0.14, z);
   scene.add(bed, sheet);
   const flows = [];
-  for (let i = 0; i < 8; i++) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(14, 0.03, 0.28), streak);
-    s.position.set(-76 + i * 20, 0.2, z + ((i % 4) - 1.5) * 3.2);
+  for (let i = 0; i < 20; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(16, 0.03, 0.28), streak);
+    s.position.set(-230 + i * 24, 0.2, z + ((i % 5) - 2) * 4);
+    s.userData.flowLimit = 236;
     scene.add(s);
     flows.push(s);
   }
@@ -1525,8 +1594,8 @@ function buildBridge(scene) {
       scene.add(post);
     }
   }
-  addBox(-90, -5.6, z - 15, z + 15);
-  addBox(5.6, 90, z - 15, z + 15);
+  addBox(-240, -5.6, z - 18, z + 18);
+  addBox(5.6, 240, z - 18, z + 18);
   const lamp = new THREE.PointLight(0xffe2b0, 18, 28, 1.4);
   lamp.position.set(0, BRIDGE_TOP + 3.2, z);
   scene.add(lamp);

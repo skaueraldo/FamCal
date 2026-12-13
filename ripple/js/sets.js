@@ -198,38 +198,11 @@ function scribbleTex() {
 }
 
 function harrisTex() {
-  const c = document.createElement("canvas");
-  c.width = 280;
-  c.height = 360;
-  const x = c.getContext("2d");
-  x.fillStyle = "#f4efe2";
-  x.fillRect(0, 0, 280, 360);
-  x.fillStyle = "#1c2430";
-  x.fillRect(18, 18, 244, 270);
-  x.fillStyle = "#c9966e";
-  x.beginPath();
-  x.arc(140, 128, 48, 0, Math.PI * 2);
-  x.fill();
-  x.fillStyle = "#1a120c";
-  x.beginPath();
-  x.arc(140, 112, 50, Math.PI, 0);
-  x.fill();
-  x.fillRect(92, 112, 96, 28);
-  x.fillStyle = "#f4efe2";
-  x.fillRect(118, 168, 44, 36);
-  x.fillStyle = "#243044";
-  x.fillRect(78, 200, 124, 88);
-  x.fillStyle = "#1a120c";
-  x.fillRect(108, 122, 10, 6);
-  x.fillRect(162, 122, 10, 6);
-  x.fillStyle = "#6a1a2a";
-  x.fillRect(128, 148, 24, 4);
-  x.fillStyle = "#1a120c";
-  x.font = "bold 22px Georgia, serif";
-  x.textAlign = "center";
-  x.fillText("KAMALA HARRIS", 140, 328);
-  const t = new THREE.CanvasTexture(c);
+  const img = new Image();
+  const t = new THREE.Texture(img);
   t.colorSpace = THREE.SRGBColorSpace;
+  img.onload = () => { t.needsUpdate = true; };
+  img.src = "img/harris.jpg";
   return t;
 }
 
@@ -814,7 +787,7 @@ export function buildSet(name, ctx) {
       scene.add(bill);
       cleanups.push(() => scene.remove(bill));
       const photo = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.46, 0.6),
+        new THREE.PlaneGeometry(0.48, 0.6),
         new THREE.MeshLambertMaterial({ map: harrisTex(), side: THREE.DoubleSide }),
       );
       photo.visible = false;
@@ -864,7 +837,7 @@ export function buildSet(name, ctx) {
       const z = LM.bridge.z;
       park(0, z - 38, Math.PI);
       const kk = [0x141416, 0x2a120e].map((color, i) => {
-        const car = new Car(scene, color, i ? 2.1 : -2.1, z + 30 + i * 7, Math.PI, "sedan");
+        const car = new Car(scene, color, i ? 1.6 : -1.6, z + 42 + i * 9, Math.PI, "sedan");
         const rider = makeRobed(i ? 0x8a1f18 : 0xe9e4d8);
         rider.root.scale.setScalar(0.7);
         rider.root.position.set(0, 0.55, -0.15);
@@ -873,81 +846,70 @@ export function buildSet(name, ctx) {
         cleanups.push(() => scene.remove(car.mesh));
         return car;
       });
-      const remote = new THREE.Group();
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.32), lam(0x23262a));
-      const button = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.07), new THREE.MeshBasicMaterial({ color: 0xc41818 }));
-      button.position.set(0, 0.05, 0.04);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.28), lam(0xc49a78));
-      hand.position.set(0, -0.015, -0.02);
-      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.09), lam(0xb88868));
-      thumb.position.set(0.1, 0.04, 0.02);
-      remote.add(box, button, hand, thumb);
-      remote.position.set(2.8, 1.55, z - 38);
-      remote.rotation.y = -0.6;
-      scene.add(remote);
-      cleanups.push(() => scene.remove(remote));
-      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff6414, transparent: true, opacity: 0.94 });
-      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0 });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff4a08, transparent: true, opacity: 0.95 });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0 });
       const flames = [];
-      const addFlames = (parent, spots, y) => {
+      const addFlames = (parent, spots) => {
         const g = new THREE.Group();
-        for (const [sx, sy, sz] of spots) {
-          const f = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 7), flameMat);
+        for (const [sx, sy, sz, h] of spots) {
+          const f = new THREE.Mesh(new THREE.ConeGeometry(h * 0.42, h, 8), flameMat);
           f.position.set(sx, sy, sz);
-          const c = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 6), coreMat);
-          c.position.set(sx, sy + 0.15, sz);
+          const c = new THREE.Mesh(new THREE.ConeGeometry(h * 0.18, h * 0.55, 6), coreMat);
+          c.position.set(sx, sy + h * 0.15, sz);
           g.add(f, c);
           flames.push(f, c);
         }
-        g.position.y = y;
         g.visible = false;
         parent.add(g);
         return g;
       };
-      const deckFire = addFlames(scene, [[0, 0.7, 0], [-2.2, 0.55, 2.5], [2.4, 0.6, -2], [0, 1.3, 1], [-3, 0.8, -3.5], [3.1, 0.85, 3.4], [0, 0.65, -5]], 0);
+      const deckFire = addFlames(scene, [
+        [0, 4.2, 0, 9], [-3.2, 3.2, 4, 7], [3.4, 3.4, -3, 7.5],
+        [0, 6.5, 2, 8], [-4, 2.8, -5, 6], [4.2, 3, 5, 6.5], [0, 3.6, -6, 7],
+      ]);
       deckFire.position.set(0, 1.2, z);
-      const carFires = kk.map((car) => addFlames(car.mesh, [[0, 1.15, 0.2], [-0.5, 1.4, -0.6], [0.45, 1.25, 0.8]], 0));
-      const light = new THREE.PointLight(0xff5414, 0, 48, 1.25);
-      light.position.set(0, 4, z);
+      const carFires = kk.map((car) => addFlames(car.mesh, [[0, 2.4, 0, 4.2], [-0.6, 1.8, -0.8, 3.2], [0.5, 2, 0.7, 3.4]]));
+      const ballMat = new THREE.MeshBasicMaterial({ color: 0xfff6d0, transparent: true, opacity: 0.92 });
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), ballMat);
+      ball.position.set(0, 3.2, z);
+      ball.visible = false;
+      scene.add(ball);
+      const light = new THREE.PointLight(0xff6a14, 0, 90, 1.1);
+      light.position.set(0, 6, z);
       scene.add(light);
-      cleanups.push(() => { scene.remove(deckFire); scene.remove(light); });
+      cleanups.push(() => { scene.remove(deckFire); scene.remove(ball); scene.remove(light); });
       let elapsed = 0;
-      let pressing = false;
       let blown = false;
+      let boomT = 0;
       tick = (dt) => {
         elapsed += dt;
-        if (!blown) {
-          kk.forEach((car, i) => {
-            const goal = z + i * 3.2;
-            if (car.pos.z > goal) car.pos.z = Math.max(goal, car.pos.z - 12 * dt);
-            car.sync(dt);
-          });
-        }
-        if (pressing) button.position.y = 0.03;
-        if (blown) {
-          flames.forEach((m, i) => {
-            const s = 1 + Math.sin(elapsed * 16 + i) * 0.2;
-            m.scale.set(s, 1 + Math.sin(elapsed * 19 + i * 1.3) * 0.35, s);
-          });
-          light.intensity = 150 + Math.sin(elapsed * 22) * 35;
-        }
+        kk.forEach((car) => {
+          car.pos.z -= 9 * dt;
+          car.heading = Math.PI;
+          car.sync(dt);
+        });
+        if (!blown) return;
+        boomT += dt;
+        const grow = Math.min(1, boomT / 0.45);
+        ball.scale.setScalar(1 + grow * 16);
+        ballMat.opacity = 0.95 * (1 - Math.min(1, boomT / 1.6));
+        flames.forEach((m, i) => {
+          const s = 1 + Math.sin(elapsed * 18 + i) * 0.22;
+          m.scale.set(s, 1 + Math.sin(elapsed * 22 + i) * 0.4, s);
+        });
+        light.intensity = 520 + Math.sin(elapsed * 24) * 80;
       };
       const ignite = () => {
         if (blown) return;
         blown = true;
-        pressing = true;
-        button.material.color.setHex(0xffe14a);
         deckFire.visible = true;
         carFires.forEach((g) => { g.visible = true; });
-        light.intensity = 170;
+        ball.visible = true;
+        light.intensity = 640;
       };
-      cams.follow = shot([14, 4.2, z - 18], [0, 1.6, z + 8], [12, 3.5, z - 8], 50, 6);
-      cams.remote = {
-        ...shot([3.35, 1.95, z - 39.1], [2.8, 1.58, z - 38], [3.2, 1.9, z - 38.7], 32, 2.5),
-        enter: () => { pressing = true; },
-      };
+      cams.follow = shot([16, 5.2, z + 10], [0, 1.8, z + 18], [14, 4.4, z + 4], 52, 6);
       cams.blast = {
-        ...shot([7, 3.4, z - 52], [0, 1.8, z], [5, 3.1, z - 46], 50, 5),
+        ...shot([8, 5.5, z - 48], [0, 4, z], [6, 4.8, z - 40], 52, 5),
         enter: ignite,
       };
       cams.wide = cams.blast;
