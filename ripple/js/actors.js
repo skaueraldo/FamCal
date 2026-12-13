@@ -547,11 +547,11 @@ export class Car {
     if (handbrake) this.speed *= 1 - 2.2 * dt;
     this.speed = Math.max(-9, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
     const sport = this.type === "supercar";
-    const maxSteer = sport ? 0.42 : 0.36;
-    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 1.8);
-    const maxYaw = (sport ? 0.58 : 0.4) / (1 + Math.abs(this.speed) / 30);
+    const maxSteer = sport ? 0.48 : 0.42;
+    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 4.2);
+    const maxYaw = (sport ? 1 : 0.7) / (1 + Math.abs(this.speed) / 34);
     const yaw = (this.steer / maxSteer) * maxYaw * Math.sign(this.speed || 0);
-    this.heading += yaw * dt * (handbrake ? 1.1 : 1);
+    this.heading += yaw * dt * (handbrake ? 1.35 : 1);
     const f = this.forward();
     this.pos.addScaledVector(f, this.speed * dt);
     const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);

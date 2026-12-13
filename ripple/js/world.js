@@ -51,6 +51,19 @@ export const LM = {
 export const colliders = [];
 export const circles = [];
 const tracks = [];
+const countryRoads = [
+  [-772, 0, 856, 11],
+  [200, -622, 9, 556],
+  [175, 780, 330, 8],
+  [566, 34, 7, 52],
+  [714, -42, 7, 68],
+  [-782, 28, 7, 44],
+  [810, 52, 8, 88],
+  [-125, 500, 230, 8],
+  [-190, 545, 8, 90],
+  [130, 530, 240, 8],
+  [200, 575, 8, 90],
+];
 const plots = [];
 const fields = [
   { x: 560, z: 175, w: 150, d: 95, kind: "cotton", step: 3.6 },
@@ -402,8 +415,7 @@ export function buildWorld(scene) {
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
     if (Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30) continue;
-    if (Math.abs(z) < 14 && x > HALF && x < LM.rally.x + 60) continue;
-    if (Math.abs(x) < 14 && z > HALF && z < LM.farm.z + 30) continue;
+    if (onDrive(x, z)) continue;
     if (Math.hypot(x - LM.mountain.x, z - LM.mountain.z) < 200) continue;
     if (Math.hypot(x - LM.rally.x, z - LM.rally.z) < 70) continue;
     if (onFarmland(x, z)) continue;
@@ -438,6 +450,22 @@ function onRoad(x, z) {
   return lx < ROAD / 2 + 1 || lx > PITCH - ROAD / 2 - 1 || lz < ROAD / 2 + 1 || lz > PITCH - ROAD / 2 - 1;
 }
 
+function onDrive(x, z, pad = 6) {
+  if (Math.abs(x) <= HALF + ROAD && Math.abs(z) <= HALF + ROAD) {
+    const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
+    const lz = ((z + HALF) % PITCH + PITCH) % PITCH;
+    const near = (v) => v < ROAD / 2 + pad || v > PITCH - ROAD / 2 - pad;
+    if (near(lx) || near(lz)) return true;
+  }
+  if (x > HALF - pad && x < LM.rally.x + 60 && Math.abs(z) < 5.5 + pad) return true;
+  if (z > HALF - pad && z < LM.farm.z + 30 && Math.abs(x) < 5.5 + pad) return true;
+  if (x < -HALF + pad && x > -WORLD && Math.abs(z) < 5.5 + pad) return true;
+  for (const [cx, cz, w, d] of countryRoads) {
+    if (Math.abs(x - cx) <= w / 2 + pad && Math.abs(z - cz) <= d / 2 + pad) return true;
+  }
+  return false;
+}
+
 function plantStand(cx, cz, count, spread, big, r) {
   let n = 0, guard = 0;
   while (n < count && guard < count * 12) {
@@ -446,7 +474,7 @@ function plantStand(cx, cz, count, spread, big, r) {
     const d = Math.sqrt(r()) * spread;
     const x = cx + Math.cos(a) * d;
     const z = cz + Math.sin(a) * d;
-    if (onRoad(x, z)) continue;
+    if (onRoad(x, z) || onDrive(x, z)) continue;
     treeSpots.push({ x, z, big });
     n++;
   }
@@ -457,15 +485,17 @@ function addCountryTrees(r) {
   for (let i = 0; i < 120; i++) {
     const a = (i / 120) * Math.PI * 2;
     const x = Math.cos(a) * edge, z = Math.sin(a) * edge;
-    if (Math.abs(z) < 18 && Math.abs(x) > HALF) continue;
-    if (Math.abs(x) < 18 && z > HALF) continue;
+    if (onDrive(x, z)) continue;
     treeSpots.push({ x, z });
   }
   for (const [gx, gz] of [[-980, 420], [240, -980], [-620, -980], [1080, 460], [-1100, -280]]) plantStand(gx, gz, 28, 36, false, r);
   for (const [cx, cz] of [[-480, -640], [400, 820]]) {
-    for (let i = 0; i < 7; i++)
-      for (let j = 0; j < 5; j++)
-        treeSpots.push({ x: cx + (i - 3) * 6.5, z: cz + (j - 2) * 6.5 });
+    for (let i = 0; i < 7; i++) {
+      for (let j = 0; j < 5; j++) {
+        const x = cx + (i - 3) * 6.5, z = cz + (j - 2) * 6.5;
+        if (!onDrive(x, z)) treeSpots.push({ x, z });
+      }
+    }
   }
 }
 
@@ -869,13 +899,7 @@ function buildCountryside(scene) {
     house(x, z, 7, 4.2, 5.5, wood);
   }
 
-  track(-772, 0, 856, 11);
-  track(200, -622, 9, 556);
-  track(175, 780, 330, 8);
-  track(566, 34, 7, 52);
-  track(714, -42, 7, 68);
-  track(-782, 28, 7, 44);
-  track(810, 52, 8, 88);
+  for (const [x, z, w, d] of countryRoads) track(x, z, w, d);
 
   house(540, 62, 9, 5, 7, wood);
   barn(592, 66);
@@ -901,15 +925,11 @@ function buildCountryside(scene) {
   barn(-292, 508);
   silo(-268, 522);
   yard(-270, 506, 42, 32);
-  track(-125, 500, 230, 8);
-  track(-190, 545, 8, 90);
 
   house(270, 530, 9, 5, 7, white);
   barn(312, 538);
   silo(292, 554);
   yard(290, 536, 42, 32);
-  track(130, 530, 240, 8);
-  track(200, 575, 8, 90);
 
   const soilCorn = new THREE.MeshLambertMaterial({ color: 0x5a4828 });
   const soilCotton = new THREE.MeshLambertMaterial({ color: 0x6d654c });

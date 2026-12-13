@@ -671,10 +671,20 @@ const stages = {
       hunters,
       update(dt) {
         const q = player.car ? player.car.pos : player.pos;
-        hunters.forEach((car) => {
-          const impact = car.drive(dt, chaseInput(car, q, dt), 24);
-          if (impact > 6) audio.sfx("crash");
+        const heading = player.car ? player.car.heading : player.heading;
+        const fx = Math.sin(heading), fz = Math.cos(heading);
+        const rx = Math.cos(heading), rz = -Math.sin(heading);
+        hunters.forEach((car, i) => {
+          const side = (i - (hunters.length - 1) / 2) * 8;
+          const goal = { x: q.x - fx * 22 + rx * side, z: q.z - fz * 22 + rz * side };
+          const input = chaseInput(car, goal, dt);
           const d = Math.hypot(car.pos.x - q.x, car.pos.z - q.z);
+          if (d < 18) {
+            input.throttle = 0;
+            input.brake = Math.min(1, (18 - d) / 5);
+          }
+          const impact = car.drive(dt, input, d < 30 ? 16 : 24);
+          if (impact > 6) audio.sfx("crash");
           car.catchT = d < 7 ? car.catchT + dt : Math.max(0, car.catchT - dt * 0.5);
           if (car.catchT > 2.2) {
             car.catchT = 0;
