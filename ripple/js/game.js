@@ -310,6 +310,7 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   audio.unlock();
 });
+window.addEventListener("pointerdown", () => audio.unlock());
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("wheel", (e) => {
   if (!mapOpen) return;
@@ -840,7 +841,7 @@ const stages = {
             input.throttle = 0.35;
             input.brake = Math.min(1, (8 - d) / 4);
           }
-          const impact = hunter.drive(dt, input, d < 24 ? 20 : 27);
+          const impact = hunter.drive(dt, input, d < 24 ? 22 : 30);
           if (impact > 6) audio.sfx("crash");
           hunter.catchT = d < 6.5 ? hunter.catchT + dt : Math.max(0, hunter.catchT - dt * 0.6);
           if (hunters.length === 2) {
@@ -938,7 +939,7 @@ const stages = {
             input.throttle = 0;
             input.brake = Math.min(1, (18 - d) / 5);
           }
-          const impact = car.drive(dt, input, d < 30 ? 16 : 24);
+          const impact = car.drive(dt, input, d < 30 ? 18 : 26);
           if (impact > 6) audio.sfx("crash");
           car.catchT = d < 7 ? car.catchT + dt : Math.max(0, car.catchT - dt * 0.5);
           if (car.catchT > 2.2) {
@@ -1775,7 +1776,7 @@ function chips(list, key) {
 }
 
 function startScreen() {
-  audio.music("bureau");
+  audio.music("lobby");
   ui.hideHud(true);
   ui.overlay(
     h("div", { class: "team-poster", "aria-hidden": "true" },

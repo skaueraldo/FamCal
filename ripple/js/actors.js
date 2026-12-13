@@ -583,8 +583,8 @@ export class Car {
     this.steer = 0;
     this.radius = BODY_R;
     this.kind = "parked";
-    const tops = { supercar: 68, sedan: 30, pickup: 27, van: 23, tractor: 12 };
-    const accels = { supercar: 48, sedan: 20, pickup: 16, van: 13, tractor: 6 };
+    const tops = { supercar: 75, sedan: 33, pickup: 30, van: 25, tractor: 13 };
+    const accels = { supercar: 19, sedan: 8.5, pickup: 7.5, van: 6.5, tractor: 3.4 };
     this.topSpeed = tops[type] || 30;
     this.accel = accels[type] || 13;
     this.color = color;
@@ -605,9 +605,9 @@ export class Car {
     if (handbrake) this.speed *= 1 - 2.8 * dt;
     this.speed = Math.max(-11, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
     const sport = this.type === "supercar";
-    const maxSteer = sport ? 0.58 : 0.52;
-    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 12);
-    const maxYaw = (sport ? 1.4 : 1.12) / (1 + Math.abs(this.speed) / 52);
+    const maxSteer = sport ? 0.64 : 0.58;
+    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 14);
+    const maxYaw = (sport ? 1.58 : 1.26) / (1 + Math.abs(this.speed) / 58);
     const yaw = (this.steer / maxSteer) * maxYaw * Math.sign(this.speed || 0);
     this.heading += yaw * dt * (handbrake ? 1.35 : 1);
     const f = this.forward();
@@ -834,8 +834,8 @@ export class Traffic {
       if (ahead > 0 && ahead < look && side < (fast ? 3.1 : 2.6)) { clear = false; break; }
     }
     if (redLight(car.pos.x, car.pos.z, car.heading)) clear = false;
-    const target = clear ? (fast ? 26 : 9) : 0;
-    this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), (clear ? (fast ? 12 : 4) : 18) * dt);
+    const target = clear ? (fast ? 29 : 10) : 0;
+    this.speed += Math.sign(target - this.speed) * Math.min(Math.abs(target - this.speed), (clear ? (fast ? 5 : 1.7) : 18) * dt);
     this.t += this.speed * dt;
     this.place();
     car.speed = this.speed;

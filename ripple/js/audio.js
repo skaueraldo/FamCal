@@ -224,6 +224,41 @@ const themes = {
       }
     },
   },
+
+  lobby: {
+    beat: 0.5,
+    step(bus, t, i) {
+      const section = Math.floor(i / 16) % 4;
+      const chords = [
+        [57, 60, 64, 69],
+        [53, 57, 60, 65],
+        [48, 55, 60, 64],
+        [55, 59, 62, 67],
+      ];
+      const phrases = [
+        [69, 72, 76, 79, 77, 76, 74, 72],
+        [72, 76, 79, 81, 79, 76, 74, 72],
+        [69, 72, 76, 81, 79, 77, 76, 74],
+        [72, 76, 79, 84, 81, 79, 76, 72],
+      ];
+      const pos = i % 8;
+      const chord = chords[(section + Math.floor(i / 8)) % chords.length];
+      const note = phrases[section][pos];
+      if (pos === 0 || pos === 4) {
+        tone(bus, { freq: 92, slideTo: 38, start: t, type: "sine", gain: 0.16, attack: 0.004, release: 0.34 });
+        tone(bus, { freq: mtof(chord[0] - 12), start: t, type: "sawtooth", gain: 0.038, attack: 0.02, release: 0.72, filter: 680 });
+        tone(bus, { freq: mtof(chord[0]), start: t, type: "sawtooth", gain: 0.026, attack: 0.03, release: 0.5, filter: 1100 });
+      }
+      if (pos === 2 || pos === 6) pulse(bus, t, "snare");
+      if (pos % 2 === 1) pulse(bus, t, "hat");
+      tone(bus, { freq: mtof(chord[pos % chord.length] + 12), start: t, type: "triangle", gain: 0.016, attack: 0.01, release: 0.2, filter: 1600 });
+      if (section > 0 || i % 16 >= 8) {
+        tone(bus, { freq: mtof(note), start: t, type: "sawtooth", gain: section === 3 ? 0.042 : 0.03, attack: 0.025, release: 0.4, filter: 1450 });
+        tone(bus, { freq: mtof(note + 12), start: t, type: "triangle", gain: 0.016, attack: 0.02, release: 0.32, filter: 2400 });
+      }
+      if (pos === 0) playChord(bus, t, chord.map((n) => n + 12), 0.011, 1.7);
+    },
+  },
 };
 
 function stopCurrent(fade = 1.5) {
