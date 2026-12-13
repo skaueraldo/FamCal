@@ -16,6 +16,9 @@ const LOOKS = {
   hal: () => makeHuman({ coat: 0x6b5a48, skin: 0xd9b08c, hatColor: 0x3a3a3a, hair: 0x2a1f16, tieColor: 0x3a3a2a }),
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
   kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2f5278, skin: 0xf0c8a2, hat: false, hair: 0x6b4424, hairStyle: "parted", shirt: 0xf7f7f5, build: "average", tee: true }),
+  shop: () => makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c }),
+  randy: () => makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "broad" }),
+  biden: () => makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c, build: "average" }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
   robed: () => makeRobed(),
@@ -1108,6 +1111,199 @@ export function buildSet(name, ctx) {
         enter: () => { bullet.visible = false; bulletLight.intensity = 0; hole.visible = true; },
       };
       cams.perkins = front(actors.perkins, 2.4, 0.3);
+      break;
+    }
+    case "gopshop": {
+      const g = LM.gop;
+      perk(g.x, g.z + 1.2, Math.PI);
+      add("shop", null, g.x, g.z - 1.1, 0);
+      autoCams([["shop", "perkins", 1], ["perkins", "shop", -1]]);
+      cams.wide = shot([g.x + 3.2, 2.2, g.z + 3.4], [g.x, 1.4, g.z - 0.4], [g.x + 2, 1.9, g.z + 2.2], 40);
+      cams.cap = {
+        ...shot([g.x + 1.6, 1.7, g.z + 2.2], [g.x, 1.55, g.z + 0.4], [g.x + 1.1, 1.65, g.z + 1.6], 34),
+        enter: () => ctx.wearCap?.(),
+      };
+      break;
+    }
+    case "charge": {
+      const p = LM.capitol;
+      const doorZ = p.z - 16;
+      perk(p.x + 1.4, p.z + 1.2, Math.PI);
+      const randy = add("randy", null, p.x - 0.4, p.z - 0.6, 0);
+      const flag = new THREE.Group();
+      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.04), lam(0xc5c8ce));
+      stick.position.y = 0.3;
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.32, 0.02), lam(0x9c1c1c));
+      cloth.position.set(0.28, 0.62, 0);
+      flag.add(stick, cloth);
+      flag.position.set(0.22, 0.9, 0.15);
+      randy.body.add(flag);
+      const crowd = [];
+      for (let i = 0; i < 14; i++) {
+        const m = add(null, makeHuman({
+          coat: i % 2 ? 0x9c1c1c : 0x1c3a6e,
+          pants: i % 3 ? 0x2a3344 : 0xc2a36b,
+          skin: i % 4 === 0 ? 0xc9966e : 0xe6c0a0,
+          hat: true,
+          cap: true,
+          hatColor: 0xc41e3a,
+          hair: 0x3a2a1a,
+          hairStyle: "short",
+          build: i % 6 === 0 ? "broad" : "average",
+          shirt: 0xf4f1ea,
+        }), p.x - 6 + (i % 7) * 2.1, p.z + 2.4 + Math.floor(i / 7) * 1.8, Math.PI);
+        crowd.push(m);
+      }
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.3), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.65 }));
+      glass.position.set(p.x + 7.5, 3.1, doorZ);
+      scene.add(glass);
+      cleanups.push(() => scene.remove(glass));
+      let rush = -1;
+      tick = (dt) => {
+        if (rush < 0) return;
+        rush += dt;
+        const u = Math.min(1, rush / 1.6);
+        crowd.forEach((m, i) => {
+          const hop = i % 3 === 0;
+          m.root.position.z = (p.z + 2.4 + Math.floor(i / 7) * 1.8) - u * (hop ? 10 : 14);
+          m.root.position.x = p.x - 6 + (i % 7) * 2.1 + (hop ? u * 4 : 0);
+          if (hop) m.root.position.y = Math.sin(Math.min(1, u * 1.3) * Math.PI) * 1.15;
+          m.posed = true;
+          m.armL.rotation.x = -0.8;
+          m.armR.rotation.x = -0.5;
+        });
+        randy.root.position.z = p.z - 0.6 - u * 12;
+        if (u > 0.35) {
+          glass.rotation.x = Math.min(1.2, (u - 0.35) * 4);
+          glass.position.y = 3.1 - (u - 0.35) * 4;
+        }
+      };
+      cams.wide = shot([p.x + 8, 3.4, p.z + 8], [p.x, 1.5, p.z], [p.x + 5, 2.6, p.z + 5], 46);
+      cams.go = shot([p.x - 3.6, 2.2, p.z + 2.4], [p.x - 0.3, 1.15, p.z - 0.2], [p.x - 2.4, 1.9, p.z + 1.6], 38);
+      cams.rush = {
+        ...shot([p.x + 12, 4.2, p.z + 2], [p.x + 2, 1.6, doorZ + 2], [p.x + 8, 3.2, p.z], 42, 2.4),
+        enter: () => { rush = 0; },
+      };
+      break;
+    }
+    case "oval": {
+      const s = LM.storm;
+      const hall = scene.userData.stormHall;
+      if (hall) hall.visible = false;
+      cleanups.push(() => { if (hall) hall.visible = true; });
+      const floorY = s.floor;
+      const wood = lam(0x6a5344);
+      const wallM = lam(0xe7e2d6);
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(16, 0.2, 16), wood);
+      floor.position.set(s.x, floorY, s.z + 20);
+      const parts = [floor];
+      const wallBox = (w, h, d, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM);
+        m.position.set(x, y, z);
+        parts.push(m);
+      };
+      const wy = floorY + 1.6;
+      wallBox(16, 3.2, 0.3, s.x, wy, s.z + 28);
+      wallBox(0.3, 3.2, 16, s.x + 7.2, wy, s.z + 20);
+      wallBox(6.4, 3.2, 0.3, s.x - 4.8, wy, s.z + 12);
+      wallBox(6.4, 3.2, 0.3, s.x + 4.8, wy, s.z + 12);
+      wallBox(0.3, 3.2, 7.1, s.x - 7.2, wy, s.z + 15.55);
+      wallBox(0.3, 3.2, 7.1, s.x - 7.2, wy, s.z + 24.45);
+      wallBox(0.3, 0.75, 1.8, s.x - 7.2, floorY + 0.38, s.z + 20);
+      wallBox(0.3, 0.95, 1.8, s.x - 7.2, floorY + 2.72, s.z + 20);
+      const ceil = new THREE.Mesh(new THREE.BoxGeometry(16, 0.2, 16), lam(0xcfc6b8));
+      ceil.position.set(s.x, floorY + 3.3, s.z + 20);
+      parts.push(ceil);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.55 }));
+      glass.position.set(s.x - 7.02, floorY + 1.5, s.z + 20);
+      glass.rotation.y = Math.PI / 2;
+      const table = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.7), lam(0x4a3424));
+      table.position.set(s.x + 3.2, floorY + 0.78, s.z + 18);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), lam(0x3a2a1c));
+      leg.position.set(s.x + 3.2, floorY + 0.4, s.z + 18);
+      const syringe = new THREE.Group();
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), new THREE.MeshBasicMaterial({ color: 0xf4f1ea }));
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), lam(0xc0c6cc));
+      needle.position.y = 0.18;
+      syringe.add(barrel, needle);
+      syringe.position.set(s.x + 3.15, floorY + 0.9, s.z + 18);
+      const light = new THREE.PointLight(0xfff1d4, 26, 18, 1.4);
+      light.position.set(s.x, floorY + 2.5, s.z + 20);
+      scene.add(...parts, glass, table, leg, syringe, light);
+      cleanups.push(() => scene.remove(...parts, glass, table, leg, syringe, light));
+      perk(s.x - 0.2, s.z + 17.2, 0, floorY);
+      const biden = add("biden", null, s.x + 0.2, s.z + 22.4, Math.PI, floorY);
+      autoCams([["biden", "perkins", 1], ["perkins", "biden", -1]]);
+      let walk = -1;
+      let jab = -1;
+      let fly = -1;
+      const flyPos = new THREE.Vector3();
+      const flyVel = new THREE.Vector3(-26, 18, -3);
+      tick = (dt) => {
+        if (walk >= 0 && walk < 1) {
+          walk = Math.min(1, walk + dt / 0.9);
+          actors.perkins.root.position.x = s.x - 0.2 + walk * 2.6;
+          actors.perkins.root.position.z = s.z + 17.2 + walk * 0.5;
+          actors.perkins.root.rotation.y = Math.atan2(2.6, 0.5);
+          actors.perkins.posed = true;
+          actors.perkins.armR.rotation.x = -0.4;
+        }
+        if (jab >= 0) {
+          jab += dt;
+          const u = Math.min(1, jab / 0.8);
+          const p = actors.perkins.root.position;
+          syringe.position.set(p.x + 0.22, floorY + 1.12, p.z + 0.12);
+          syringe.rotation.z = -1.15;
+          actors.perkins.armR.rotation.x = -1.15 + u * 0.15;
+          actors.perkins.posed = true;
+        }
+        if (fly >= 0) {
+          fly += dt;
+          flyVel.y -= 5.2 * dt;
+          flyPos.addScaledVector(flyVel, dt);
+          biden.root.position.copy(flyPos);
+          biden.root.rotation.z = -fly * 1.4;
+          biden.root.rotation.x = fly * 0.8;
+          const cam = cams.fly;
+          if (cam) {
+            const horiz = new THREE.Vector3(flyVel.x, 0, flyVel.z);
+            if (horiz.lengthSq() < 1) horiz.set(-1, 0, 0);
+            horiz.normalize();
+            cam.look.copy(flyPos);
+            cam.eye.set(flyPos.x - horiz.x * 5.5, flyPos.y + 1.5, flyPos.z - horiz.z * 5.5);
+            if (cam.eye2) cam.eye2.copy(cam.eye);
+          }
+          if (cams.far) {
+            cams.far.look.copy(flyPos);
+            cams.far.eye.set(flyPos.x + 18, Math.max(8, flyPos.y + 6), flyPos.z + 14);
+          }
+        }
+      };
+      cams.wide = shot([s.x + 4.2, floorY + 2.1, s.z + 15.5], [s.x, floorY + 1.4, s.z + 21], [s.x + 2.6, floorY + 1.8, s.z + 17], 38);
+      cams.biden = front(biden, 2.5, 0.4);
+      cams.walk = {
+        ...shot([s.x + 1.2, floorY + 1.8, s.z + 15.2], [s.x + 2.4, floorY + 1.1, s.z + 18], [s.x + 1.5, floorY + 1.6, s.z + 16.2], 36),
+        enter: () => { walk = 0; },
+      };
+      cams.jab = {
+        ...shot([s.x - 0.6, floorY + 1.9, s.z + 21.2], [s.x + 2.3, floorY + 1.05, s.z + 17.6], [s.x - 0.2, floorY + 1.75, s.z + 20.4], 40),
+        enter: () => { jab = 0; },
+      };
+      cams.fly = {
+        eye: V(s.x + 2, floorY + 4, s.z + 24),
+        look: V(s.x - 6, floorY + 2, s.z + 20),
+        eye2: V(s.x + 2, floorY + 4, s.z + 24),
+        fov: 42,
+        dur: 4,
+        snap: true,
+        enter: () => {
+          if (fly >= 0) return;
+          fly = 0;
+          flyPos.set(s.x - 6.2, floorY + 1.4, s.z + 20);
+          biden.root.position.copy(flyPos);
+        },
+      };
+      cams.far = shot([s.x + 10, floorY + 8, s.z + 30], [s.x - 40, floorY + 6, s.z + 10], [s.x, floorY + 7, s.z + 24], 48);
       break;
     }
     default: {

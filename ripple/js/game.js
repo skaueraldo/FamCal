@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildWorld, LM, UVU, groundHeight, bridgeHeight, resolveCircle, pushOut, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
-import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
+import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody, wearCap as putCap } from "./actors.js";
 import { ITEMS, CAST, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
 import { sit, makeKirk } from "./sets.js";
@@ -160,6 +160,13 @@ function setRobe(on) {
   if (wearRobe === on) return;
   wearRobe = on;
   dressPlayer();
+}
+function setCap(on) {
+  const head = player.model.head;
+  if (!head) return;
+  const cap = head.getObjectByName("cap");
+  if (on) putCap(player.model);
+  else if (cap) head.remove(cap);
 }
 
 const portraitCanvas = document.createElement("canvas");
@@ -367,12 +374,14 @@ const cinema = createCinema({
     S.set("hasRobe");
     setRobe(true);
   },
+  wearCap: () => putCap(player.model),
   setRobe,
   onThen: (id) => setStage(id),
   onExposed: () => finish(true),
   markEnding: () => { endingNow = true; },
   onFinish: () => {
-    if (S.has("kirkSaved") || S.has("kirkLost")) finishKirk(S.has("kirkSaved"));
+    if (S.has("stormThrown") || S.has("stormSpared") || S.has("stormLeft") || S.has("stormLost")) finishStorm();
+    else if (S.has("kirkSaved") || S.has("kirkLost")) finishKirk(S.has("kirkSaved"));
     else if (S.has("voteWon") || S.has("voteLost")) finishVote(S.has("voteWon"));
     else finish(false);
   },
@@ -428,11 +437,12 @@ function setStage(id) {
   ui.setHealth(null);
   const vote = id === "plaza" || id === "inside";
   const kirk = id === "debate";
-  setRobe(!vote && !kirk && id !== "free" && S.has("hasRobe"));
+  const storm = id === "gop" || id === "stormdrive" || id === "stormin" || id === "bidenfight";
+  setRobe(!vote && !kirk && !storm && id !== "free" && S.has("hasRobe"));
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
-  const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : kirk ? "Save Kirk" : "Get into the KKK";
+  const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : kirk ? "Save Kirk" : storm ? "Storm the capitol" : "Get into the KKK";
   ui.setMission(missionName, stage.objective);
   audio.sfx("item");
 }
@@ -703,6 +713,101 @@ function buildCampus() {
     sit(kirk);
     scene.add(kirk.root);
     scene.userData.seatedKirk = kirk;
+}
+
+let stormTruck = null;
+function clearStormTruck() {
+  if (!stormTruck) return;
+  if (player.car === stormTruck) exitCar(true);
+  scene.remove(stormTruck.mesh);
+  const i = cars.indexOf(stormTruck);
+  if (i >= 0) cars.splice(i, 1);
+  stormTruck = null;
+}
+
+function buildStormHall() {
+  const s = LM.storm;
+  const group = new THREE.Group();
+  const stone = new THREE.MeshLambertMaterial({ color: 0xd9d3c6 });
+  const floorM = new THREE.MeshLambertMaterial({ color: 0x6a5344 });
+  const trim = new THREE.MeshLambertMaterial({ color: 0xcfc8ba });
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(18, 0.08, 32), floorM);
+  floor.position.set(s.x, 0.02, s.z);
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(14, 0.12, 14), floorM);
+  upper.position.set(s.x, s.floor - 0.06, s.z + 20);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(18, 0.16, 32), trim);
+  ceil.position.set(s.x, 3.45, s.z);
+  const ceil2 = new THREE.Mesh(new THREE.BoxGeometry(14, 0.16, 14), trim);
+  ceil2.position.set(s.x, s.floor + 3.3, s.z + 20);
+  group.add(floor, upper, ceil, ceil2);
+  const wall = (x, y, z, w, h, d) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone);
+    m.position.set(x, y, z);
+    group.add(m);
+  };
+  wall(s.x - 9, 1.7, s.z - 4, 0.35, 3.4, 24);
+  wall(s.x + 9, 1.7, s.z - 4, 0.35, 3.4, 24);
+  wall(s.x, 1.7, s.z - 16, 18, 3.4, 0.35);
+  for (let i = 0; i < 8; i++) {
+    const top = ((i + 1) / 8) * s.floor;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(4.4, top, 9 / 8), stone);
+    step.position.set(s.x, top / 2, s.z + 5 + (i + 0.5) * (9 / 8));
+    group.add(step);
+  }
+  wall(s.x - 7, s.floor + 1.6, s.z + 16, 0.3, 3.2, 6);
+  wall(s.x - 7, s.floor + 1.6, s.z + 24.5, 0.3, 3.2, 7);
+  wall(s.x + 7, s.floor + 1.6, s.z + 20, 0.3, 3.2, 14);
+  wall(s.x - 3.2, s.floor + 1.6, s.z + 13.2, 7.4, 3.2, 0.3);
+  wall(s.x + 3.2, s.floor + 1.6, s.z + 13.2, 7.4, 3.2, 0.3);
+  wall(s.x, s.floor + 1.6, s.z + 27, 14, 3.2, 0.3);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.45 }));
+  glass.position.set(s.x - 6.82, s.floor + 1.5, s.z + 20);
+  glass.rotation.y = Math.PI / 2;
+  group.add(glass);
+  for (const [x, z, y] of [[s.x, s.z - 6, 3.1], [s.x, s.z + 6, 3.1], [s.x, s.z + 20, s.floor + 2.8]]) {
+    const lamp = new THREE.PointLight(0xfff1d4, 14, 18, 1.5);
+    lamp.position.set(x, y, z);
+    group.add(lamp);
+  }
+  scene.add(group);
+  const boxes = [];
+  const box = (minX, maxX, minZ, maxZ) => {
+    const b = { minX, maxX, minZ, maxZ };
+    colliders.push(b);
+    boxes.push(b);
+  };
+  box(s.x - 9.4, s.x - 8.6, s.z - 16, s.z + 8);
+  box(s.x + 8.6, s.x + 9.4, s.z - 16, s.z + 8);
+  box(s.x - 9, s.x + 9, s.z - 16.3, s.z - 15.7);
+  box(s.x - 7.3, s.x - 6.7, s.z + 13, s.z + 19);
+  box(s.x - 7.3, s.x - 6.7, s.z + 21, s.z + 28);
+  box(s.x + 6.7, s.x + 7.3, s.z + 13, s.z + 27);
+  box(s.x - 7, s.x - 1.3, s.z + 13, s.z + 13.5);
+  box(s.x + 1.3, s.x + 7, s.z + 13, s.z + 13.5);
+  box(s.x - 7, s.x + 7, s.z + 26.7, s.z + 27.3);
+  scene.userData.stormHall = group;
+  return {
+    group,
+    boxes,
+    cleanup() {
+      scene.remove(group);
+      if (scene.userData.stormHall === group) scene.userData.stormHall = null;
+      for (const b of boxes) {
+        const i = colliders.indexOf(b);
+        if (i >= 0) colliders.splice(i, 1);
+      }
+    },
+  };
+}
+
+function capitolGuard(x, z, slot) {
+  return new Brawler(scene, x, z, 0x1a2744, slot, {
+    hp: 72,
+    model: makeHuman({
+      coat: 0x1a2744, pants: 0x1a1c22, skin: slot % 2 ? 0xc9966e : 0xe6c0a0,
+      hat: true, cap: true, hatColor: 0x142033, hair: 0x2a2420, hairStyle: "short", shirt: 0xd8d4cc,
+    }),
+  });
 }
 
 const stages = {
@@ -1451,6 +1556,195 @@ const stages = {
       },
     };
   },
+
+  gop: () => ({
+    title: "Storm the capitol",
+    objective: ["Become a republican.", "The *Republican Store* is east of here.", "Drive there and talk to the clerk."],
+    markers: [{
+      pos: LM.gop,
+      r: 3.2,
+      onEnter: () => {
+        if (player.car) {
+          ui.toast("Get out of the car.");
+          return false;
+        }
+        openDialogue("storm_shop");
+      },
+    }],
+  }),
+
+  stormdrive: () => ({
+    title: "Storm the capitol",
+    objective: ["Get in the *old truck* out front.", "Drive it to the *Capitol*.", "Get out when you arrive."],
+    markers: [{
+      pos: LM.capitol,
+      r: 12,
+      onEnter: () => {
+        if (!stormTruck) return false;
+        const nearTruck = Math.hypot(stormTruck.pos.x - LM.capitol.x, stormTruck.pos.z - LM.capitol.z) < 30;
+        if (player.car && player.car !== stormTruck) {
+          ui.toast("Get in the old truck.");
+          return false;
+        }
+        if (!player.car && !nearTruck) {
+          ui.toast("Bring the old truck.");
+          return false;
+        }
+        if (player.car) {
+          ui.toast("Get out of the truck.");
+          return false;
+        }
+        openDialogue("storm_meet");
+      },
+    }],
+  }),
+
+  stormin: () => {
+    const s = LM.storm;
+    const hall = buildStormHall();
+    teleport(s.x, s.z - 12, 0);
+    player.health = 100;
+    ui.setHealth(100);
+    const stairGuards = [
+      capitolGuard(s.x, s.z + 7.2, 0),
+      capitolGuard(s.x - 0.7, s.z + 9.6, 1),
+      capitolGuard(s.x + 0.7, s.z + 12, 2),
+    ];
+    const roomGuards = [
+      capitolGuard(s.x - 2.2, s.z + 18, 3),
+      capitolGuard(s.x + 2.2, s.z + 19.2, 4),
+    ];
+    const foes = [...stairGuards, ...roomGuards];
+    const biden = makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c });
+    biden.root.position.set(s.x, s.floor, s.z + 23);
+    biden.root.rotation.y = Math.PI;
+    scene.add(biden.root);
+    const crowd = [];
+    for (let i = 0; i < 10; i++) {
+      const red = i % 2 === 0;
+      const m = makeHuman({
+        coat: red ? 0x9c1c1c : 0x1a2744,
+        pants: red ? 0x2a3344 : 0x1a1c22,
+        skin: i % 3 === 0 ? 0xc9966e : 0xe6c0a0,
+        hat: true, cap: true, hatColor: red ? 0xc41e3a : 0x142033,
+        hair: 0x2a2420, hairStyle: "short",
+        build: i % 5 === 0 ? "broad" : "average",
+      });
+      const x = s.x - 5 + (i % 5) * 2.4;
+      const z = s.z - 8 + Math.floor(i / 5) * 4;
+      m.root.position.set(x, 0, z);
+      m.home = { x, z };
+      scene.add(m.root);
+      crowd.push(m);
+    }
+    let told = 0;
+    const toast = (text) => {
+      const now = performance.now();
+      if (now - told > 2200) { told = now; ui.toast(text); }
+    };
+    const dead = (list) => list.every((g) => g.state === "dead");
+    return {
+      title: "Storm the capitol",
+      objective: ["Find *Biden*. He is on the second floor.", "Guards are on the stairs and in his room.", "Press *F* or click. *G* kicks."],
+      markers: [
+        {
+          pos: { x: s.x, z: s.z + 15.2 },
+          r: 2.2,
+          onEnter: () => {
+            if (!dead(stairGuards)) {
+              toast("The guards on the stairs are in the way.");
+              return false;
+            }
+          },
+        },
+        {
+          pos: { x: s.x, z: s.z + 21.2 },
+          r: 2.4,
+          onEnter: () => {
+            if (!dead(roomGuards)) {
+              toast("Guards are still in his room.");
+              return false;
+            }
+            openDialogue("storm_biden");
+          },
+        },
+      ],
+      foes,
+      update(dt) {
+        foes.forEach((f) => f.update(dt, player.pos, (dmg) => {
+          player.health -= dmg;
+          ui.setHealth(player.health);
+          audio.sfx("punch");
+          camShake = 0.22;
+        }));
+        crowd.forEach((m, i) => {
+          const bob = Math.sin(gameTime * 3.2 + i);
+          m.home.x += Math.sin(gameTime * 0.7 + i) * dt * 0.8;
+          m.root.position.x = m.home.x;
+          m.root.position.z = m.home.z + Math.sin(gameTime * 1.3 + i) * 0.6;
+          m.root.rotation.y = i % 2 ? 0.4 : Math.PI - 0.4;
+          m.posed = true;
+          m.armL.rotation.x = -0.9 + bob * 0.7;
+          m.armR.rotation.x = -0.9 - bob * 0.7;
+        });
+        if (player.health <= 0) {
+          player.health = 100;
+          ui.setHealth(100);
+          ui.toast("They knocked you down.");
+        }
+      },
+      cleanup: () => {
+        foes.forEach((f) => scene.remove(f.model.root));
+        crowd.forEach((m) => scene.remove(m.root));
+        scene.remove(biden.root);
+        hall.cleanup();
+        ui.setHealth(null);
+      },
+    };
+  },
+
+  bidenfight: () => {
+    const s = LM.storm;
+    const hall = buildStormHall();
+    teleport(s.x, s.z + 17.2, 0);
+    player.health = 100;
+    ui.setHealth(100);
+    const boss = new Brawler(scene, s.x, s.z + 22.4, 0x1a2744, 0, {
+      boss: true,
+      hp: 240,
+      model: makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c }),
+    });
+    let over = false;
+    return {
+      title: "Storm the capitol",
+      objective: ["Beat *Biden*.", "Press *F* or click. *G* kicks."],
+      markers: [],
+      foes: [boss],
+      update(dt) {
+        if (over) return;
+        boss.update(dt, player.pos, (dmg) => {
+          player.health -= dmg;
+          ui.setHealth(player.health);
+          audio.sfx("punch");
+          camShake = 0.28;
+        });
+        if (boss.state === "dead") {
+          over = true;
+          boss.model.root.visible = false;
+          setTimeout(() => openDialogue("storm_spare"), 700);
+        } else if (player.health <= 0) {
+          over = true;
+          boss.model.root.visible = false;
+          openDialogue("storm_lost");
+        }
+      },
+      cleanup: () => {
+        scene.remove(boss.model.root);
+        hall.cleanup();
+        ui.setHealth(null);
+      },
+    };
+  },
 };
 
 // ---------- cars ----------
@@ -1978,7 +2272,10 @@ function startScreen() {
             h("span", { class: "m-place" }, "Washington, 1919")),
           h("button", { class: "mission-row", id: "open-kirk", onclick: kirkScreen },
             h("span", { class: "m-name" }, "Save Kirk"),
-            h("span", { class: "m-place" }, "Orem, Utah. 2025")))
+            h("span", { class: "m-place" }, "Orem, Utah. 2025")),
+          h("button", { class: "mission-row", id: "open-storm", onclick: stormScreen },
+            h("span", { class: "m-name" }, "Storm the capitol"),
+            h("span", { class: "m-place" }, "The city")))
     ));
   if (menuTab === "look") mountPortrait();
 }
@@ -2010,6 +2307,8 @@ function voteScreen() {
 
 function begin() {
   S.reset();
+  clearStormTruck();
+  setCap(false);
   started = true;
   missionKills = 0;
   combo = 0;
@@ -2043,6 +2342,8 @@ function kirkScreen() {
 
 function beginKirk() {
   S.reset();
+  clearStormTruck();
+  setCap(false);
   started = true;
   missionKills = 0;
   combo = 0;
@@ -2064,8 +2365,50 @@ function beginKirk() {
   openDialogue("kirk_intro");
 }
 
+function stormScreen() {
+  ui.overlay(
+    returnButton(),
+    h("div", { class: "screen" },
+      h("div", { class: "eyebrow" }, "The city"),
+      h("h2", {}, "Storm the capitol"),
+      h("p", { class: "brief" }, "You start in the city. First, become a republican. Drive to the Republican Store. Then take the old truck to the Capitol. A big man leads the charge. You storm in with the others and find Biden."),
+      h("div", { class: "note" }, "Inside, people are fighting. Biden is on the second floor. Guards stand on the stairs and in his room."),
+      ui.controlsList(),
+      h("button", { class: "btn primary", id: "start-storm", onclick: beginStorm }, "Begin")));
+}
+
+function beginStorm() {
+  S.reset();
+  started = true;
+  missionKills = 0;
+  combo = 0;
+  comboT = 0;
+  routeCache = null;
+  ui.overlay();
+  ui.hideHud(false);
+  audio.unlock();
+  audio.crowd(false);
+  audio.music("bureau");
+  setRobe(false);
+  setCap(false);
+  clearStormTruck();
+  if (player.car) exitCar(true);
+  stormTruck = new Car(scene, 0x6e3424, LM.gopTruck.x, LM.gopTruck.z, -Math.PI / 2, "pickup");
+  stormTruck.kind = "parked";
+  cars.push(stormTruck);
+  myCar.pos.set(LM.spawnCar.x, 0, LM.spawnCar.z);
+  myCar.heading = Math.PI / 2;
+  myCar.speed = 0;
+  myCar.sync(0);
+  teleport(LM.spawn.x, LM.spawn.z, Math.PI);
+  lockPointer();
+  openDialogue("storm_intro");
+}
+
 function beginVote() {
   S.reset();
+  clearStormTruck();
+  setCap(false);
   started = true;
   missionKills = 0;
   combo = 0;
@@ -2092,6 +2435,8 @@ function hearCrowd() {
 
 function backToMenu() {
   utahSky(false);
+  clearStormTruck();
+  setCap(false);
   ended = false;
   endingNow = false;
   pauseMenu = false;
@@ -2187,6 +2532,36 @@ function finishVote(won) {
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, won
         ? "The judge tore the bill apart. The bill that would let women vote is dead. Women cannot vote. You saved the world."
         : "You gave up. They passed the bill. Women can vote. The world is not saved."),
+      h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
+}
+
+function finishStorm() {
+  if (ended) return;
+  ended = true;
+  pauseMenu = false;
+  paused = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  audio.crowd(false);
+  audio.setIntensity(0);
+  audio.engine(null);
+  const thrown = S.has("stormThrown");
+  const spared = S.has("stormSpared");
+  const left = S.has("stormLeft");
+  audio.sfx(thrown || spared ? "item" : "down");
+  const title = thrown ? "You threw Biden out the window." : spared ? "You spared Biden." : left ? "You left." : "Biden beat you.";
+  const line = thrown
+    ? "You took the steroids. You threw him out the window. He flew a long way."
+    : spared
+      ? "He asked you to spare him. You let him stay."
+      : left
+        ? "You left Biden and stopped the mission."
+        : "You lost the fight. The mission is over.";
+  ui.overlay(
+    returnButton(),
+    h("div", { class: "screen" },
+      h("div", { class: `drift ${thrown ? "major" : "none"}` }, thrown ? "History changed a lot." : "The mission is over."),
+      h("h2", {}, title),
+      h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, line),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
 }
 

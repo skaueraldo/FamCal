@@ -111,7 +111,8 @@ export function makeHuman(opts = {}) {
   if (!robed) {
     head.add(upper, lower, crease);
     addHair(head, style, hair, hat);
-    if (hat) addHat(head, hatColor);
+    if (opts.cap) addCap(head, hatColor);
+    else if (hat) addHat(head, hatColor);
   }
 
   const neckR = 0.040 + shape.limb * 0.016;
@@ -387,6 +388,25 @@ function addHair(head, style, color, hat) {
     back.position.set(0, 0.02, -0.105);
     head.add(back);
   }
+}
+
+function addCap(head, color) {
+  const felt = lam(color);
+  const h = new THREE.Group();
+  h.name = "cap";
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.118, 0.07, 12), felt);
+  crown.position.y = 0.04;
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.1), felt);
+  brim.position.set(0, 0.018, 0.12);
+  h.add(crown, brim);
+  h.position.y = 0.2;
+  head.add(h);
+  return h;
+}
+
+export function wearCap(model, color = 0xc41e3a) {
+  if (!model?.head || model.head.getObjectByName("cap")) return;
+  addCap(model.head, color);
 }
 
 function addHat(head, color) {
@@ -719,6 +739,7 @@ export function bodyFall(actor, dt) {
   m.body.rotation.x = -Math.PI / 2 * actor.fallen;
   m.body.position.y = 0.22 * actor.fallen;
   resolveCircle(actor.pos, 0.35);
+  actor.pos.y = groundHeight(actor.pos.x, actor.pos.z);
   m.root.position.copy(actor.pos);
   m.root.rotation.y = actor.heading;
 }
@@ -903,11 +924,12 @@ export class Traffic {
 }
 
 export class Brawler {
-  constructor(scene, x, z, color = 0xe9e4d8, slot = 0) {
-    this.model = makeRobed(color);
+  constructor(scene, x, z, color = 0xe9e4d8, slot = 0, extra = null) {
+    this.model = extra?.model || makeRobed(color);
     this.pos = new THREE.Vector3(x, 0, z);
     this.heading = 0;
-    this.hp = 130;
+    this.boss = !!extra?.boss;
+    this.hp = extra?.hp ?? (this.boss ? 240 : 130);
     this.slot = slot;
     this.state = "ok";
     this.vx = 0;
@@ -939,6 +961,7 @@ export class Brawler {
       }
       return;
     }
+    this.pos.y = groundHeight(this.pos.x, this.pos.z);
     m.root.position.copy(this.pos);
     const dx = player.x - this.pos.x, dz = player.z - this.pos.z, d = Math.hypot(dx, dz);
     this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 8);
@@ -952,6 +975,7 @@ export class Brawler {
       this.vx *= drag;
       this.vz *= drag;
       resolveCircle(this.pos, 0.4);
+      this.pos.y = groundHeight(this.pos.x, this.pos.z);
       m.root.position.copy(this.pos);
       m.root.rotation.y = this.heading;
       m.animate(dt, 0);
@@ -969,13 +993,15 @@ export class Brawler {
       this.pos.x += (gx0 / (gd || 1)) * pace * dt;
       this.pos.z += (gz0 / (gd || 1)) * pace * dt;
       resolveCircle(this.pos, 0.4);
+      this.pos.y = groundHeight(this.pos.x, this.pos.z);
+      m.root.position.copy(this.pos);
       m.animate(dt, pace);
     } else {
       m.animate(dt, 0);
       if (this.cool <= 0) {
         this.cool = 0.82 + Math.random() * 0.28;
         m.punchT = 0.25;
-        onHitPlayer(11);
+        onHitPlayer(this.boss ? 16 : 11);
       }
     }
     if (this.state === "hurt") m.body.rotation.x = 0.28;

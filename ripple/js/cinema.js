@@ -203,7 +203,8 @@ export function createCinema(ctx) {
       const k = ease(Math.min(1, shotT / shotDur));
       if (shotCam.eye2) camera.position.lerpVectors(shotCam.eye, shotCam.eye2, k);
       else camera.position.copy(shotCam.eye);
-      look.lerp(shotCam.look, Math.min(1, dt * 4));
+      if (shotCam.snap) look.copy(shotCam.look);
+      else look.lerp(shotCam.look, Math.min(1, dt * 4));
       camera.position.y += Math.sin(clock * 0.7) * 0.012;
       camera.lookAt(look);
       if (camera.fov !== shotCam.fov) { camera.fov = shotCam.fov; camera.updateProjectionMatrix(); }

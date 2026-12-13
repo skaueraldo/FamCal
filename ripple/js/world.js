@@ -53,6 +53,9 @@ export const LM = {
   farmHouse: { x: 48, z: 985 },
   woods: { x: 110, z: 1040 },
   bridge: { x: 0, z: 420 },
+  gop: { x: 146, z: -70 },
+  gopTruck: { x: 150, z: -75 },
+  storm: { x: 620, z: 1180, floor: 3.6 },
 };
 
 export const UVU = {
@@ -470,6 +473,10 @@ export function buildWorld(scene) {
       const lots = [[-17, -17], [17, -17], [-17, 17], [17, 17]];
       lots.forEach(([lx, lz], li) => {
         if (kind === "klavern" && lz > 0) return;
+        if (i === 5 && j === 3 && lx > 0 && lz < 0) {
+          buildGopStore(scene, c.x + lx, c.z + lz);
+          return;
+        }
         let w = 30, d = 30;
         let hgt = 8 + r() * 16;
         const centerness = 1 - Math.hypot(c.x, c.z) / (HALF * 1.2);
@@ -559,13 +566,14 @@ export function buildWorld(scene) {
   buildHighway(scene);
   labels.push(["Highway", 258, 10, -680]);
   labels.push(["Utah Valley", LM.kirk.x, 18, LM.kirk.z + 6]);
+  labels.push(["Republican Store", LM.gop.x, 12, LM.gop.z]);
   addCountryTrees(r);
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
     if (Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30) continue;
     if (onDrive(x, z)) continue;
     if (Math.hypot(x - LM.mountain.x, z - LM.mountain.z) < 200) continue;
-    if (klanOpen(x, z) || congressClear(x, z) || campusClear(x, z)) continue;
+    if (klanOpen(x, z) || congressClear(x, z) || campusClear(x, z) || stormClear(x, z)) continue;
     if (onFarmland(x, z)) continue;
     treeSpots.push({ x, z });
   }
@@ -748,6 +756,35 @@ function buildLamps(scene, spots) {
   });
   scene.add(pole, bulb, pool);
   scene.userData.lamps = { pole, bulb, pool, spots };
+}
+
+function buildGopStore(scene, x, z) {
+  const w = 18, d = 11, h = 6.2;
+  const red = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
+  const white = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
+  const blue = new THREE.MeshLambertMaterial({ color: 0x1c3a6e });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), white);
+  body.position.set(x, h / 2 + 0.2, z);
+  body.userData.gop = true;
+  scene.add(body);
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.32, 0.08), i % 2 ? red : blue);
+    stripe.position.set(x, 1.15 + i * 0.72, z - d / 2 - 0.04);
+    scene.add(stripe);
+  }
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.12, 1.5), red);
+  awn.position.set(x, 3.35, z - d / 2 - 0.55);
+  scene.add(awn);
+  addShopSign(scene, "Republican Store", x, z, w, d, "z", -1, 4.7);
+  addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 6), new THREE.MeshLambertMaterial({ color: 0xc5c8ce }));
+  pole.position.set(x + w / 2 - 1.4, 5.6, z - d / 2 - 0.4);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 0.05), red);
+  flag.position.set(x + w / 2 - 2.7, 7.6, z - d / 2 - 0.4);
+  const canton = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.62, 0.06), blue);
+  canton.position.set(x + w / 2 - 3.4, 7.9, z - d / 2 - 0.44);
+  scene.add(pole, flag, canton);
+  circles.push({ x: pole.position.x, z: pole.position.z, r: 0.25 });
 }
 
 function buildCapitol(scene, c) {
@@ -1720,6 +1757,21 @@ function buildBridge(scene) {
   roadBoard(scene, "BRIDGE", 7.2, z + BRIDGE_DECK + BRIDGE_RAMP + 4, Math.PI);
 }
 
+function stormFloorHeight(x, z) {
+  const s = LM.storm;
+  if (x > s.x - 8 && x < s.x + 8 && z > s.z + 13.2 && z < s.z + 29) return s.floor;
+  if (Math.abs(x - s.x) < 2.4 && z >= s.z + 5 && z <= s.z + 14) {
+    const u = (z - (s.z + 5)) / 9;
+    return Math.max(0, Math.min(1, u)) * s.floor;
+  }
+  return 0;
+}
+
+function stormClear(x, z) {
+  const s = LM.storm;
+  return Math.abs(x - s.x) < 30 && Math.abs(z - s.z) < 40;
+}
+
 function congressStepHeight(x, z) {
   const c = LM.congress;
   const doorZ = c.z - 9.12;
@@ -1734,7 +1786,7 @@ function congressStepHeight(x, z) {
 }
 
 export function groundHeight(x, z) {
-  const step = congressStepHeight(x, z);
+  const step = congressStepHeight(x, z) || stormFloorHeight(x, z);
   if (step) return step;
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return 0;
   const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
@@ -1848,6 +1900,8 @@ export function minimapBase() {
       g.fillStyle = kind === "forest" ? "#1a331c" : kind === "park" ? "#2c4426" : "#6b675f";
       g.fillRect(tx(b.x - BLOCK / 2), tx(b.z - BLOCK / 2), BLOCK * S, BLOCK * S);
     }
+  g.fillStyle = "#8d2c2c";
+  g.fillRect(tx(LM.gop.x - 9), tx(LM.gop.z - 4), 18 * S, 11 * S);
   g.fillStyle = "#8a8070";
   for (const b of colliders) {
     if (b.maxX - b.minX > 200 || b.maxZ - b.minZ > 200) continue;

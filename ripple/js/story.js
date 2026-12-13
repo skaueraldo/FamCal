@@ -18,6 +18,9 @@ export const CAST = {
   judge: "The judge",
   kirk: "Charlie Kirk",
   staff: "Event staff",
+  shop: "Clerk (Republican Store)",
+  randy: "Randy (leads the charge)",
+  biden: "Biden",
 };
 
 export const ITEMS = {
@@ -686,6 +689,101 @@ export const nodes = {
       ["jarvis", "You let Kirk die."],
     ],
     choices: [{ finish: true }],
+  },
+
+  storm_intro: {
+    set: "street",
+    where: "The city",
+    lines: [
+      ["jarvis", "You are in the city. The job is to storm the Capitol."],
+      ["jarvis", "First, become a republican. The Republican Store is east of here. Drive there."],
+    ],
+    choices: [{ then: "gop" }],
+  },
+
+  storm_shop: {
+    set: "gopshop",
+    where: "Republican Store",
+    lines: [
+      ["shop", "You want the hat? Then you are one of us.", "wide"],
+      ["~", "You put on the red cap.", "cap"],
+      ["shop", "The old truck out front is yours. Drive it to the Capitol."],
+    ],
+    choices: [{ do: (s) => s.set("republican"), then: "stormdrive" }],
+  },
+
+  storm_meet: {
+    set: "charge",
+    where: "Outside the Capitol",
+    lines: [
+      ["randy", "You made it.", "wide"],
+      ["randy", "Go.", "go"],
+      ["~", "You all charge. Some run through the doors. Some break the windows and hop through.", "rush"],
+    ],
+    choices: [{ then: "stormin" }],
+  },
+
+  storm_biden: {
+    set: "oval",
+    where: "Biden's room",
+    lines: [
+      ["perkins", "Resign as president.", "wide"],
+      ["biden", "No. I am not resigning.", "biden"],
+    ],
+    choices: [
+      { label: "Challenge Biden to a fight for presidency", go: "storm_challenge" },
+      { label: "Leave Biden and abort the mission", do: (s) => s.set("stormLeft"), finish: true },
+    ],
+  },
+
+  storm_challenge: {
+    set: "oval",
+    lines: [
+      ["perkins", "let's fight for it, like real men", "wide"],
+      ["biden", "I like you, but you're finito amigo", "biden"],
+      ["biden", "hehe that's spanish, if you didn't realize", "biden"],
+    ],
+    choices: [{ then: "bidenfight" }],
+  },
+
+  storm_spare: {
+    set: "oval",
+    lines: [
+      ["biden", "Spare me.", "biden"],
+    ],
+    choices: [
+      { label: "Take steroids and throw him out the window", go: "storm_throw" },
+      { label: "Spare Biden", go: "storm_spared" },
+    ],
+  },
+
+  storm_spared: {
+    set: "oval",
+    lines: [
+      ["~", "You let him stay."],
+      ["jarvis", "You spared Biden."],
+    ],
+    choices: [{ do: (s) => s.set("stormSpared"), finish: true }],
+  },
+
+  storm_throw: {
+    set: "oval",
+    lines: [
+      ["~", "You walk to the table.", "walk"],
+      ["~", "You pick up the syringe. You inject it.", "jab"],
+      ["~", "You throw him out the window.", "fly"],
+      ["biden", "aaaaaaaahhhhhh", "fly"],
+      ["~", "He flies a long way. He is gone.", "far"],
+    ],
+    choices: [{ do: (s) => s.set("stormThrown"), finish: true }],
+  },
+
+  storm_lost: {
+    set: "oval",
+    lines: [
+      ["jarvis", "Biden beat you. The mission is over."],
+    ],
+    choices: [{ do: (s) => s.set("stormLost"), finish: true }],
   },
 };
 
