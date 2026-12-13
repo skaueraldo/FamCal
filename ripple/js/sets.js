@@ -174,6 +174,65 @@ function addRally(add) {
   }
 }
 
+function scribbleTex() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 360;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f6f1e4";
+  x.fillRect(0, 0, 256, 360);
+  x.strokeStyle = "#2a241c";
+  x.lineWidth = 2;
+  x.lineCap = "round";
+  for (let i = 0; i < 46; i++) {
+    const y = 28 + (i % 14) * 22 + (i % 3);
+    const x0 = 22 + (i % 5) * 8;
+    x.beginPath();
+    x.moveTo(x0, y);
+    x.bezierCurveTo(x0 + 30, y - 8, x0 + 70, y + 10, x0 + 150, y + (i % 2 ? 4 : -3));
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function harrisTex() {
+  const c = document.createElement("canvas");
+  c.width = 280;
+  c.height = 360;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f4efe2";
+  x.fillRect(0, 0, 280, 360);
+  x.fillStyle = "#1c2430";
+  x.fillRect(18, 18, 244, 270);
+  x.fillStyle = "#c9966e";
+  x.beginPath();
+  x.arc(140, 128, 48, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = "#1a120c";
+  x.beginPath();
+  x.arc(140, 112, 50, Math.PI, 0);
+  x.fill();
+  x.fillRect(92, 112, 96, 28);
+  x.fillStyle = "#f4efe2";
+  x.fillRect(118, 168, 44, 36);
+  x.fillStyle = "#243044";
+  x.fillRect(78, 200, 124, 88);
+  x.fillStyle = "#1a120c";
+  x.fillRect(108, 122, 10, 6);
+  x.fillRect(162, 122, 10, 6);
+  x.fillStyle = "#6a1a2a";
+  x.fillRect(128, 148, 24, 4);
+  x.fillStyle = "#1a120c";
+  x.font = "bold 22px Georgia, serif";
+  x.textAlign = "center";
+  x.fillText("KAMALA HARRIS", 140, 328);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function textTex(text, fg, bg) {
   const c = document.createElement("canvas");
   c.width = 512;
@@ -695,7 +754,7 @@ export function buildSet(name, ctx) {
       const C = interiors.C;
       interiors.chamber.visible = true;
       cleanups.push(() => (interiors.chamber.visible = false));
-      const seats = [[-4.2, -4.2], [-1.4, -4.2], [1.4, -4.2], [4.2, -4.2], [0, -2.2]];
+      const seats = [[-4.2, -4.2], [-1.4, -4.2], [1.4, -4.2], [4.2, -4.2]];
       seats.forEach(([dx, dz], i) => {
         const key = i === 2 ? "speaker" : null;
         add(key, makeHuman({
@@ -707,9 +766,70 @@ export function buildSet(name, ctx) {
           tieColor: 0x6a1a2a,
         }), C.x + dx, C.z + dz, 0, C.y);
       });
+      add("judge", makeHuman({
+        coat: 0x141414,
+        pants: 0x141414,
+        hat: false,
+        skin: 0xd8a888,
+        hair: 0xc8c2b4,
+        tieColor: 0xf4efe2,
+      }), C.x, C.z - 2.2, 0, C.y);
       perk(C.x, C.z + 2.4, Math.PI, C.y);
-      autoCams([["speaker", "perkins", 1], ["perkins", "speaker", -1]]);
+      const billMat = new THREE.MeshLambertMaterial({ map: scribbleTex(), side: THREE.DoubleSide });
+      const bill = new THREE.Group();
+      const left = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.48), billMat);
+      const right = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.48), billMat);
+      left.position.x = -0.16;
+      right.position.x = 0.16;
+      bill.add(left, right);
+      bill.position.set(C.x + 0.35, C.y + 1.28, C.z - 3.5);
+      scene.add(bill);
+      cleanups.push(() => scene.remove(bill));
+      const photo = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.46, 0.6),
+        new THREE.MeshLambertMaterial({ map: harrisTex(), side: THREE.DoubleSide }),
+      );
+      photo.visible = false;
+      scene.add(photo);
+      cleanups.push(() => scene.remove(photo));
+      let tearT = -1;
+      tick = (dt) => {
+        if (tearT < 0) return;
+        tearT += dt;
+        const u = Math.min(1, tearT / 0.7);
+        left.position.x = -0.16 - u * 0.22;
+        right.position.x = 0.16 + u * 0.22;
+        left.rotation.z = u * 0.55;
+        right.rotation.z = -u * 0.5;
+        bill.position.y = C.y + 1.28 + Math.sin(u * Math.PI) * 0.35;
+      };
+      autoCams([["speaker", "perkins", 1], ["perkins", "speaker", -1], ["judge", "perkins", 1]]);
       cams.wide = shot([C.x + 6, C.y + 3.2, C.z + 5], [C.x, C.y + 1.6, C.z - 3], [C.x + 4, C.y + 2.6, C.z + 3], 46);
+      cams.photo = {
+        ...shot([C.x, C.y + 1.42, C.z + 0.35], [C.x, C.y + 1.38, C.z + 1.9], [C.x, C.y + 1.42, C.z + 0.7], 34),
+        enter: () => {
+          photo.visible = true;
+          photo.position.set(C.x + 0.02, C.y + 1.38, C.z + 1.9);
+          photo.rotation.set(0, Math.PI, 0);
+          actors.perkins.posed = true;
+          actors.perkins.armR.rotation.x = -1.5;
+          actors.perkins.armR.rotation.z = -0.15;
+        },
+      };
+      cams.tear = {
+        ...shot([C.x + 0.15, C.y + 1.55, C.z - 0.55], [C.x, C.y + 1.38, C.z - 1.65], [C.x + 0.1, C.y + 1.52, C.z - 0.8], 26),
+        enter: () => {
+          photo.visible = false;
+          actors.perkins.armR.rotation.x = 0.15;
+          actors.judge.posed = true;
+          actors.judge.armL.rotation.x = -1.25;
+          actors.judge.armR.rotation.x = -1.25;
+          bill.position.set(C.x, C.y + 1.38, C.z - 1.62);
+          bill.rotation.set(0, 0, 0);
+          tearT = 0;
+        },
+      };
+      cams.judge = front(actors.judge, 2.3, 0.3);
       break;
     }
     default: {

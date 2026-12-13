@@ -1,6 +1,6 @@
 // Line format: [who, text, cam?]. who "~" is an action caption, "!" a caption with a content warning bar.
 export const CAST = {
-  perkins: "Perkins (you)",
+  perkins: "You",
   jarvis: "Jarvis (AI assistant)",
   barnett: "Coy Barnett (signs men up)",
   nighthawk: "The Night Hawk (at the fire)",
@@ -15,6 +15,7 @@ export const CAST = {
   duke: "Dan Duke (the lawyer)",
   guard: "Guard",
   speaker: "Congressman Hale",
+  judge: "The judge",
 };
 
 export const ITEMS = {
@@ -475,8 +476,9 @@ export const nodes = {
     set: "steps",
     lines: [
       ["guard", "A message. Fine. Be quick."],
+      ["jarvis", "You are in. Now find the room where they are voting."],
     ],
-    choices: [{ go: "vote_chamber" }],
+    choices: [{ then: "inside" }],
   },
 
   vote_bribe: {
@@ -484,8 +486,9 @@ export const nodes = {
     lines: [
       ["~", "He looks at the money. Then he looks at the door."],
       ["guard", "I did not see you. Go."],
+      ["jarvis", "You are in. Now find the room where they are voting."],
     ],
-    choices: [{ go: "vote_chamber" }],
+    choices: [{ then: "inside" }],
   },
 
   vote_snuck: {
@@ -493,32 +496,48 @@ export const nodes = {
     where: "The side door",
     lines: [
       ["~", "The side door is open a little. No one is looking."],
-      ["jarvis", "You are in. Find the room where they are voting."],
+      ["jarvis", "You are in. Now find the room where they are voting."],
     ],
-    choices: [{ go: "vote_chamber" }],
+    choices: [{ then: "inside" }],
   },
 
   vote_chamber: {
     set: "chamber",
-    where: "Inside Congress",
+    where: "The voting room",
     lines: [
       ["speaker", "The bill is on the table. We vote today.", "wide"],
       ["speaker", "Who let you in?"],
-      ["perkins", "I came to ask you to stop this bill."],
-      ["speaker", "Why should we?"],
+      ["perkins", "I came to stop this bill."],
+      ["judge", "You walked into a vote. Explain yourself."],
+      ["speaker", "The women outside want this bill. Why should we listen to you?"],
+      ["perkins", "Because this bill lets women into politics."],
+      ["speaker", "Say what you came to say."],
     ],
     choices: [
-      { label: "Women should not vote", say: "Do not let women vote. Vote this bill down.", do: (s) => s.set("voteWon"), go: "vote_won" },
-      { label: "Stop the bill. Women stay out.", say: "If this bill passes, women get the vote. Stop it.", do: (s) => s.set("voteWon"), go: "vote_won" },
-      { label: "Say you do not care", say: "I do not really care. Do what you want.", do: (s) => s.set("voteLost"), go: "vote_lost" },
+      { label: "Women shouldn't be involved in politics", say: "Women shouldn't be involved in politics.", go: "vote_why" },
     ],
   },
 
-  vote_won: {
+  vote_why: {
     set: "chamber",
     lines: [
-      ["speaker", "All right. We will vote the bill down."],
-      ["~", "The bill dies. Women cannot vote."],
+      ["speaker", "Why?"],
+      ["judge", "Yes. Why?"],
+    ],
+    choices: [
+      { label: "Show proof", say: "I can show you.", do: (s) => s.set("voteWon"), go: "vote_proof" },
+      { label: "Accept defeat", say: "I do not have an answer.", do: (s) => s.set("voteLost"), go: "vote_lost" },
+    ],
+  },
+
+  vote_proof: {
+    set: "chamber",
+    lines: [
+      ["~", "You hold up a photo.", "photo"],
+      ["perkins", "This is Kamala Harris.", "photo"],
+      ["judge", "Hell nah, we have to stop this.", "judge"],
+      ["~", "He grabs the bill and tears it apart. The lines on it are not words.", "tear"],
+      ["~", "The bill is in pieces. Women cannot vote."],
       ["jarvis", "You did it. You saved the world."],
     ],
     choices: [{ finish: true }],
@@ -528,7 +547,7 @@ export const nodes = {
     set: "chamber",
     lines: [
       ["speaker", "Then we are done. The bill passes."],
-      ["jarvis", "The bill passed. Women can vote. The world is not saved."],
+      ["jarvis", "You gave up. The bill passed. Women can vote. The world is not saved."],
     ],
     choices: [{ finish: true }],
   },

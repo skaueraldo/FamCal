@@ -419,8 +419,8 @@ function setStage(id) {
   ui.setTimer(null);
   ui.detect(null);
   ui.setHealth(null);
-  const vote = id === "plaza";
-  setRobe(id !== "plaza" && id !== "free" && S.has("hasRobe"));
+  const vote = id === "plaza" || id === "inside";
+  setRobe(!vote && id !== "free" && S.has("hasRobe"));
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
@@ -923,6 +923,89 @@ const stages = {
     objective: ["Drive around. Press *Esc* for the menu."],
     markers: [],
   }),
+
+  inside: () => {
+    const ox = 1600, oz = 1600;
+    const hall = new THREE.Group();
+    const wallM = new THREE.MeshLambertMaterial({ color: 0xe7e2d6 });
+    const floorM = new THREE.MeshLambertMaterial({ color: 0x6a5c48 });
+    const doorM = new THREE.MeshLambertMaterial({ color: 0x3a2a1c });
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 24), floorM);
+    floor.position.set(ox, 0.1, oz);
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 24), wallM);
+    ceiling.position.set(ox, 3.4, oz);
+    hall.add(floor, ceiling);
+    const wall = (x, y, z, w, h, d) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM);
+      m.position.set(x, y, z);
+      hall.add(m);
+    };
+    wall(ox, 1.7, oz - 12, 10, 3.4, 0.3);
+    wall(ox - 5, 1.7, oz, 0.3, 3.4, 24);
+    wall(ox + 5, 1.7, oz, 0.3, 3.4, 24);
+    wall(ox, 1.7, oz + 12, 3.2, 3.4, 0.3);
+    wall(ox - 3.4, 1.7, oz + 12, 1.6, 3.4, 0.3);
+    wall(ox + 3.4, 1.7, oz + 12, 1.6, 3.4, 0.3);
+    const doors = [
+      { x: ox - 3.2, name: "empty" },
+      { x: ox, name: "empty" },
+      { x: ox + 3.2, name: "vote" },
+    ];
+    for (const d of doors) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.4, 0.12), doorM);
+      door.position.set(d.x, 1.2, oz + 11.8);
+      hall.add(door);
+    }
+    const glow = new THREE.PointLight(0xffc56a, 8, 6, 1.6);
+    glow.position.set(ox + 3.2, 0.35, oz + 11.2);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }));
+    bulb.position.copy(glow.position);
+    const lamp = new THREE.PointLight(0xfff1d4, 14, 18, 1.4);
+    lamp.position.set(ox, 3, oz);
+    hall.add(glow, bulb, lamp);
+    scene.add(hall);
+    const boxes = [];
+    const box = (minX, maxX, minZ, maxZ) => {
+      const b = { minX, maxX, minZ, maxZ };
+      colliders.push(b);
+      boxes.push(b);
+    };
+    box(ox - 5.2, ox + 5.2, oz - 12.2, oz - 11.6);
+    box(ox - 5.3, ox - 4.7, oz - 12, oz + 12);
+    box(ox + 4.7, ox + 5.3, oz - 12, oz + 12);
+    box(ox - 5.2, ox - 4.0, oz + 11.6, oz + 12.3);
+    box(ox - 1.2, ox + 1.2, oz + 11.6, oz + 12.3);
+    box(ox + 4.0, ox + 5.2, oz + 11.6, oz + 12.3);
+    teleport(ox, oz - 8, 0);
+    let told = 0;
+    const wrong = () => {
+      const now = performance.now();
+      if (now - told > 1600) {
+        told = now;
+        ui.toast("This is not the voting room.");
+      }
+      return false;
+    };
+    return {
+      title: "Save the World",
+      objective: ["Find the room where they are voting.", "One door has a light under it."],
+      markers: [
+        { pos: { x: ox - 3.2, z: oz + 10.2 }, r: 1.3, onEnter: wrong },
+        { pos: { x: ox, z: oz + 10.2 }, r: 1.3, onEnter: wrong },
+        { pos: { x: ox + 3.2, z: oz + 10.2 }, r: 1.3, onEnter: () => openDialogue("vote_chamber") },
+      ],
+      update() {
+        player.model.root.position.y = 0;
+      },
+      cleanup: () => {
+        scene.remove(hall);
+        for (const b of boxes) {
+          const i = colliders.indexOf(b);
+          if (i >= 0) colliders.splice(i, 1);
+        }
+      },
+    };
+  },
 
   plaza: () => {
     const women = rallyCrowd();
@@ -1478,7 +1561,7 @@ function voteScreen() {
       h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Washington, D.C. 1919"),
       h("h2", {}, "Save the World"),
-      h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Talk the men into voting no. If the bill dies, women cannot vote, and you saved the world."),
+      h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Then find the room where they are voting. If the bill dies, women cannot vote, and you saved the world."),
       h("div", { class: "note" }, "You can sneak around the left side. You can talk your way in. You can pay a guard. Then you have to convince the men inside."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-vote", onclick: beginVote }, "Begin")));
@@ -1526,7 +1609,7 @@ function beginVote() {
 function hearCrowd() {
   if (!audio.crowdActive()) return;
   const node = cinema.node;
-  const inside = node === "vote_chamber" || node === "vote_won" || node === "vote_lost" || player.model.root.position.y < -20;
+  const inside = node === "vote_chamber" || node === "vote_why" || node === "vote_proof" || node === "vote_won" || node === "vote_lost" || player.model.root.position.y < -20;
   const p = cinema.active ? camera.position : (player.car ? player.car.pos : player.pos);
   audio.crowdHear(Math.hypot(p.x - LM.congress.x, p.z - (LM.congress.z - 36)), inside);
 }
@@ -1624,8 +1707,8 @@ function finishVote(won) {
       h("div", { class: `drift ${won ? "minor" : "major"}` }, won ? "You saved the world." : "The bill passed."),
       h("h2", {}, won ? "The bill is dead." : "Women can vote."),
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, won
-        ? "The men voted no. The bill that would let women vote is dead. Women cannot vote. You saved the world."
-        : "You told them you did not care. They passed the bill. Women can vote. The world is not saved."),
+        ? "The judge tore the bill apart. The bill that would let women vote is dead. Women cannot vote. You saved the world."
+        : "You gave up. They passed the bill. Women can vote. The world is not saved."),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
 }
 
