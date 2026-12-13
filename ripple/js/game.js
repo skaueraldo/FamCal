@@ -101,6 +101,8 @@ const player = {
   health: 100,
   punchCool: 0,
 };
+scene.add(player.model.root);
+player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 let combo = 0, comboT = 0, missionKills = 0;
 const PUNCH_STYLES = ["jab", "cross", "hook"];
 const PUNCH_DMG = [18, 26, 38];
@@ -278,7 +280,7 @@ let started = false;
 let ended = false;
 const pressed = new Set();
 let mapOpen = false;
-let mapZoom = 2.6;
+let mapZoom = 1;
 
 window.addEventListener("keydown", (e) => {
   if (e.code === "Tab" || e.code === "Space") e.preventDefault();
@@ -920,8 +922,8 @@ let mmFrame = 0;
 function paintNav(ctx, size, zoom, round) {
   const q = player.car ? player.car.pos : player.pos;
   const hd = player.car ? player.car.heading : player.heading;
-  const S0 = mapBase.scale;
-  const th = Math.PI - hd;
+  const worldSpan = WORLD * 2;
+  const scale = (size / worldSpan) * zoom;
   ctx.clearRect(0, 0, size, size);
   ctx.save();
   ctx.beginPath();
@@ -931,44 +933,36 @@ function paintNav(ctx, size, zoom, round) {
   ctx.fillStyle = "#101410";
   ctx.fillRect(0, 0, size, size);
   ctx.translate(size / 2, size / 2);
-  ctx.rotate(th);
-  const span = size / zoom;
-  ctx.drawImage(mapBase.canvas, (q.x + WORLD) * S0 - span / 2, (q.z + WORLD) * S0 - span / 2, span, span, -size / 2, -size / 2, size, size);
+  ctx.scale(scale, scale);
+  ctx.drawImage(mapBase.canvas, -WORLD, -WORLD, worldSpan, worldSpan);
   const route = currentRoute();
   if (route) {
     ctx.beginPath();
     route.points.forEach((p, i) => {
-      const x = (p.x - q.x) * zoom, y = (p.z - q.z) * zoom;
-      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      if (i) ctx.lineTo(p.x, p.z); else ctx.moveTo(p.x, p.z);
     });
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.strokeStyle = "rgba(0,0,0,0.7)";
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 5 / scale;
     ctx.stroke();
     ctx.strokeStyle = "#f0c14a";
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.5 / scale;
     ctx.stroke();
   }
-  const plot = (p) => [(p.x - q.x) * zoom, (p.z - q.z) * zoom];
   for (const car of stage?.hunters || []) {
-    const [x, y] = plot(car.pos);
     ctx.fillStyle = "#ff3a2a";
-    ctx.fillRect(x - 4, y - 4, 8, 8);
+    const s = 4 / scale;
+    ctx.fillRect(car.pos.x - s, car.pos.z - s, s * 2, s * 2);
   }
   for (const g of stage?.guards || []) {
-    const [x, y] = plot(g.pos);
     ctx.fillStyle = "#ffb050";
     ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.arc(g.pos.x, g.pos.z, 3 / scale, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
-  const toScreen = (p) => {
-    const dx = (p.x - q.x) * zoom, dz = (p.z - q.z) * zoom;
-    const c = Math.cos(th), s = Math.sin(th);
-    return [size / 2 + dx * c + dz * s, size / 2 + -dx * s + dz * c];
-  };
+  const toScreen = (p) => [size / 2 + p.x * scale, size / 2 + p.z * scale];
   const lim = size / 2 - (round ? 14 : 22);
   for (const m of stage?.markers || []) {
     if (!m.onEnter && !m.quiet) continue;
@@ -999,20 +993,27 @@ function paintNav(ctx, size, zoom, round) {
     }
   }
   ctx.save();
-  ctx.translate(size / 2, size / 2);
-  ctx.fillStyle = "#fff";
   ctx.beginPath();
-  ctx.moveTo(0, -9);
-  ctx.lineTo(6, 7);
-  ctx.lineTo(0, 3);
-  ctx.lineTo(-6, 7);
+  if (round) ctx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
+  else ctx.rect(0, 0, size, size);
+  ctx.clip();
+  const [ax, ay] = toScreen(q);
+  ctx.translate(ax, ay);
+  ctx.rotate(Math.PI - hd);
+  ctx.fillStyle = "#fff";
+  const arrow = round ? 1.15 : 1.4;
+  ctx.beginPath();
+  ctx.moveTo(0, -9 * arrow);
+  ctx.lineTo(6 * arrow, 7 * arrow);
+  ctx.lineTo(0, 3 * arrow);
+  ctx.lineTo(-6 * arrow, 7 * arrow);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 }
 
 function drawMinimap() {
-  if (mmFrame++ % 2 === 0) paintNav(mm, 200, 1.6, true);
+  if (mmFrame++ % 2 === 0) paintNav(mm, 200, 1, true);
   if (mapOpen) paintNav(ui.worldMapCtx(), 800, mapZoom, false);
 }
 
