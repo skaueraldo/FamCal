@@ -339,13 +339,51 @@ export function buildSet(name, ctx) {
       cams.wide = cams.crane;
       break;
     }
-    case "barber": {
+    case "barber":
+    case "donrobe": {
       park(-68, 4.6, Math.PI / 2);
       perk(-61, 8.6, { x: -59, z: 9.8 });
       add("barnett", null, -59, 9.8, { x: -61, z: 8.6 });
       actors.barnett.armR.rotation.x = -0.9;
       autoCams([["barnett", "perkins", 1], ["perkins", "barnett", -1]]);
       cams.wide = shot([-57.2, 1.62, 5.4], [-60.1, 1.42, 9.15], [-57.6, 1.58, 6.1], 36);
+      const offering = ctx.node === "k_recruit2" || ctx.node === "k_robe" || ctx.node === "k_robe_no";
+      let cloth = null;
+      if (offering) {
+        cloth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.26), lam(0xf7f4ee));
+        cloth.position.set(0.02, -0.42, 0.28);
+        actors.barnett.armR.add(cloth);
+        actors.barnett.armR.rotation.x = -1.2;
+        actors.barnett.posed = true;
+        cams.offer = front(actors.barnett, 2.3, 0.35, -0.02);
+      }
+      if (ctx.node === "k_robe") {
+        let t = 0;
+        let donned = false;
+        actors.perkins.posed = true;
+        cams.robe = { ...front(actors.perkins, 3.1, 0.2, -0.04), dur: 3.4 };
+        tick = (dt) => {
+          t += dt;
+          const u = Math.min(1, Math.max(0, (t - 0.4) / 1.6));
+          const lift = Math.sin(u * Math.PI);
+          const m = actors.perkins;
+          m.armL.rotation.x = -2.35 * lift;
+          m.armR.rotation.x = -2.35 * lift;
+          m.armL.rotation.z = 0.42 * lift;
+          m.armR.rotation.z = -0.42 * lift;
+          m.posed = true;
+          if (!donned && t > 1.15) {
+            donned = true;
+            ctx.wearRobe?.();
+            const fresh = player.model;
+            fresh.posed = true;
+            fresh.root.position.copy(m.root.position);
+            fresh.root.rotation.copy(m.root.rotation);
+            actors.perkins = fresh;
+            if (cloth) cloth.visible = false;
+          }
+        };
+      }
       const shop = new THREE.PointLight(0xffd0a0, 7, 14, 1.6);
       shop.position.set(-60.2, 2.6, 7.4);
       scene.add(shop);
@@ -571,16 +609,21 @@ export function buildSet(name, ctx) {
         cams.window = shot([f.x + 1, 1.3, f.z - 10.5], [f.x + 3, 1.1, f.z - 5.4], [f.x + 1.4, 1.3, f.z - 9.8], 38);
         cams.perkins = front(actors.perkins, 2.4, 0.6, 0.05);
       } else {
-        if (S.has("fightLost")) {
+        if (S.has("fightLost") || S.has("reidDead")) {
           const pm = player.model;
           pm.body.rotation.x = -Math.PI / 2 + 0.1;
           pm.body.position.y = 0.25;
         }
-        add("barnett", LOOKS.robed(), pos.x + 1.6, pos.z + 1.6, { x: pos.x, z: pos.z });
-        add("earl", LOOKS.robed(), pos.x - 2.2, pos.z + 0.8, { x: pos.x, z: pos.z });
+        if (ctx.node === "k_fight_won") {
+          add("reid", null, pos.x + 1.5, pos.z + 0.3, { x: pos.x, z: pos.z });
+          autoCams([["reid", "perkins", 1], ["perkins", "reid", -1]]);
+        } else {
+          add("barnett", LOOKS.robed(), pos.x + 1.6, pos.z + 1.6, { x: pos.x, z: pos.z });
+          add("earl", LOOKS.robed(), pos.x - 2.2, pos.z + 0.8, { x: pos.x, z: pos.z });
+          cams.barnett = front(actors.barnett, 2.4, 0.5);
+          cams.earl = front(actors.earl, 2.4, -0.5);
+        }
         cams.wide = shot([pos.x + 7, 4, pos.z - 7], [pos.x, 0.8, pos.z], [pos.x + 6, 3.4, pos.z - 6], 46);
-        cams.barnett = front(actors.barnett, 2.4, 0.5);
-        cams.earl = front(actors.earl, 2.4, -0.5);
       }
       break;
     }

@@ -51,6 +51,7 @@ export const LM = {
   farm: { x: 20, z: 960 },
   farmHouse: { x: 48, z: 985 },
   woods: { x: 110, z: 1040 },
+  bridge: { x: 0, z: 420 },
 };
 
 export const colliders = [];
@@ -1457,6 +1458,40 @@ function buildCityDetails(scene) {
   scene.add(signPost);
   roadBoard(scene, "STONE MOUNTAIN", HALF + 18, 9, -Math.PI / 2);
   roadBoard(scene, "SOUTH ROAD", 9, HALF + 18, Math.PI);
+  buildBridge(scene);
+}
+
+function buildBridge(scene) {
+  const z = LM.bridge.z;
+  const waterM = new THREE.MeshLambertMaterial({ color: 0x1a333c });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6d5642 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x2e2822 });
+  const bank = (x, w) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 26), waterM);
+    m.position.set(x, 0.025, z);
+    scene.add(m);
+    addBox(x - w / 2, x + w / 2, z - 13, z + 13);
+  };
+  bank(-29, 42);
+  bank(29, 42);
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(10, 18), wood);
+  deck.rotation.x = -Math.PI / 2;
+  deck.position.set(0, 0.05, z);
+  scene.add(deck);
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 18), dark);
+    rail.position.set(side * 4.8, 0.95, z);
+    scene.add(rail);
+    for (const dz of [-7, 0, 7]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.35, 0.22), dark);
+      post.position.set(side * 4.8, 0.7, z + dz);
+      scene.add(post);
+    }
+  }
+  const lamp = new THREE.PointLight(0xffe2b0, 18, 28, 1.4);
+  lamp.position.set(0, 3.2, z);
+  scene.add(lamp);
+  roadBoard(scene, "BRIDGE", 7.2, z + 14, Math.PI);
 }
 
 export function groundHeight(x, z) {

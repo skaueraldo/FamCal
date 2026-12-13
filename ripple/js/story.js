@@ -46,7 +46,7 @@ export const nodes = {
       ["jarvis", "Find out their plan. Write it down. Give it to people who will use it."],
       ["jarvis", "Do not get caught. If they find you out, I pull you back. Then the job stays undone."],
       ["perkins", "Where do I start?"],
-      ["jarvis", "The barber shop on the corner. Thursday, after it closes. Ask for Barnett. The green Ford is yours. The keys are under the mat. Keep the robe on."],
+      ["jarvis", "The barber shop on the corner. Thursday, after it closes. Ask for Barnett. The green Ford is yours. The keys are under the mat."],
     ],
     choices: [{ then: "recruit" }],
   },
@@ -58,7 +58,7 @@ export const nodes = {
       ["barnett", "You Perkins? Come over here, out of the light.", "wide"],
       ["barnett", "Coy Barnett. I sign men up on this side of town. You smoke?"],
       ["perkins", "Not tonight."],
-      ["barnett", "Ten dollars gets you in. You brought your own robe. Good. The cheap ones look like a bedsheet."],
+      ["barnett", "Ten dollars gets you in."],
       ["barnett", "We have doctors. We have a judge, maybe two. Half the night police are with us. This is not a bunch of drunks in a field."],
       ["barnett", "So why do you want in?"],
     ],
@@ -81,9 +81,34 @@ export const nodes = {
             ["barnett", "All right then."],
             ["~", "He takes your ten dollars. He writes a receipt on the back of a seed book."],
           ]),
+      ["barnett", "I am not only signing you up. I am getting you inside."],
+      ["barnett", "You keep your head down. I will point you at the right doors."],
+      ["barnett", "You're gonna need this.", "offer"],
+      ["~", "He takes a white robe out from under the counter."],
+    ],
+    choices: [
+      { label: "Accept KKK robe", say: "I will wear it.", do: (s) => s.set("hasRobe"), go: "k_robe" },
+      { label: "Decline the offer", say: "I do not want the robe.", go: "k_robe_no" },
+    ],
+  },
+
+  k_robe: {
+    set: "donrobe",
+    lines: [
+      ["~", "You pull the robe on over your coat.", "robe"],
       ["barnett", "Saturday night. Stone Mountain. Take the county road east. Park at the end. Walk the short path into the trees. You will see the fire."],
     ],
     choices: [{ then: "mountain" }],
+  },
+
+  k_robe_no: {
+    set: "barber",
+    lines: [
+      ["barnett", "Then they will see your face. Do not say I did not warn you."],
+      ["jarvis", "You can still go. Without the robe, they will look at you harder."],
+      ["barnett", "Saturday night. Stone Mountain. Same road. Park at the end. Walk in."],
+    ],
+    choices: [{ do: (s) => s.add(-15), then: "mountain" }],
   },
 
   k_mountain: {
@@ -236,60 +261,56 @@ export const nodes = {
       ["earl", "Thomas Reid! Come out here!"],
       ["reid", "Get off my land."],
       ["earl", "Get him."],
-      ["!", "Two of them drag Thomas Reid off the porch and down to the fire.", "drag"],
-      ["!", "They throw him into the fire.", "pyre"],
-      ["earl", "He wanted the courthouse. He can have the fire.", "earl"],
-      ["~", "Mae and the kids stand and look at the fire.", "family"],
+      ["!", "Two of them grab Thomas Reid and drag him toward the fire.", "drag"],
+      ["jarvis", "They are about to throw him in. This is the moment."],
     ],
     choices: [
-      { label: "Pull him off the fire", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
-      { label: "Let him burn", do: (s) => { s.set("burned"); s.give("witness"); }, go: "k_burned" },
+      { label: "Save the Black guy", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_save_fight" },
+      { label: "Let them throw him in", do: (s) => { s.set("burned"); s.give("witness"); }, go: "k_burned" },
     ],
   },
 
-  k_saved: {
+  k_save_fight: {
     set: "ride",
     lines: [
-      ["!", "You get between them and the fire and pull Reid out. His shirt is burned. He is alive.", "save"],
+      ["!", "You run in and get between them and the fire.", "save"],
       ["earl", "Perkins. You just ended yourself."],
-      ["~", "He gets Mae and the kids into the trees. The men in the hoods let him go. They will not let you go."],
-      ["~", "They stop once and look back at the fire.", "family"],
-      ["jarvis", "Get to the car. I am bringing you home."],
     ],
-    choices: [{ do: (s) => s.add(-20), finish: true }],
+    choices: [{ then: "fight" }],
   },
 
   k_burned: {
     set: "ride",
     lines: [
-      ["~", "You stay by the car.", "perkins"],
-      ["jarvis", "John. Get out of there."],
+      ["!", "They throw him into the fire.", "pyre"],
+      ["earl", "He wanted the courthouse. He can have the fire.", "earl"],
       ["~", "Mae and the kids stand and look at the fire.", "family"],
+      ["jarvis", "John. Someone in the KKK found out who you are."],
+      ["jarvis", "You have to get out. Get in the car."],
     ],
-    choices: [{ do: (s) => s.add(10), finish: true }],
+    choices: [{ do: (s) => s.add(10), then: "escape" }],
   },
 
   k_fight_won: {
     set: "yard",
     where: "The Reid place",
     lines: [
-      ["~", "The last one goes down. His hood is on backwards.", "wide"],
-      ["earl", "Perkins, you crazy drunk..."],
-      ["~", "By the time they get up, the Reids are gone into the trees."],
-      ["~", "They let you leave. They think you were drunk. They will not trust you again."],
+      ["~", "Both of them are down.", "wide"],
+      ["reid", "The car. Now."],
+      ["jarvis", "Get Thomas Reid in the car. The KKCars are coming."],
     ],
-    choices: [{ go: "k_after_ride" }],
+    choices: [{ then: "escape" }],
   },
 
   k_fight_lost: {
     set: "yard",
     where: "The Reid place",
     lines: [
-      ["~", "A boot. Then nothing.", "wide"],
-      ["barnett", "You are lucky we like you, Perkins. Hitting Earl like that."],
-      ["~", "While they were busy with you, Reid got his family into the trees."],
+      ["~", "They knock you down.", "wide"],
+      ["~", "They throw Thomas Reid into the fire."],
+      ["jarvis", "Get up. Get to the car. They know who you are."],
     ],
-    choices: [{ go: "k_after_ride" }],
+    choices: [{ do: (s) => s.set("reidDead"), then: "escape" }],
   },
 
   k_after_ride: {
@@ -333,6 +354,26 @@ export const nodes = {
           ]),
       ["cyclops", "Someone in this room told him."],
       ["~", "He looks down the rows, one face at a time."],
+    ],
+    choices: [{ finish: true }],
+  },
+
+  k_escaped: {
+    set: "here",
+    where: "The bridge",
+    lines: [
+      ["jarvis", "You made it across the bridge. They did not.", "wide"],
+      ["jarvis", "Thomas Reid is gone. You got out."],
+    ],
+    choices: [{ finish: true }],
+  },
+
+  k_escaped_saved: {
+    set: "here",
+    where: "The bridge",
+    lines: [
+      ["jarvis", "You made it across the bridge.", "wide"],
+      ["jarvis", "Thomas Reid is safe. You got him out."],
     ],
     choices: [{ finish: true }],
   },
@@ -494,8 +535,9 @@ export const nodes = {
 };
 
 function nightOf(s) {
-  if (s.has("burned")) return "Thomas Reid burned. The KKCars threw him in. You watched.";
-  if (s.has("saved")) return "You pulled Thomas Reid off the fire. His shirt was still smoking. He lived. The men in the hoods saw your face.";
+  if (s.has("reidDead")) return "You tried to stop them. They knocked you down and threw Thomas Reid on the fire. You got in the car and drove for the bridge.";
+  if (s.has("burned")) return "Thomas Reid burned. The KKCars threw him in. Mae and the kids watched. Then the KKK found out who you were, and you drove for the bridge.";
+  if (s.has("saved")) return "You stopped them before the fire. You beat the two men. You drove Thomas Reid across the bridge.";
   if (s.has("defended")) return "Reid's neighbors met the KKCars with shotguns. No one burned. The night riders left.";
   if (s.has("warned")) return "The Reids slept in town. The KKCars shot the windows out of an empty house.";
   if (s.has("intervened")) return "You got between Thomas Reid and the belt. He ran. They still built the fire, but he was gone.";
@@ -527,8 +569,8 @@ function jarvisNote(s, exposed, leaks) {
   if (exposed) return "Jarvis pulled you out. John Perkins is gone by morning. The green Ford is still there. The keys are still under the mat.";
   if (s.has("burned") && leaks === 3) return "Jarvis says you wrote the crime down and sent it out. The man was not a piece of paper.";
   if (s.has("burned") && !leaks) return "Jarvis says you were there. Then he goes quiet. He does not say goodbye.";
-  if (s.has("saved") && !leaks) return "Jarvis says you were brave for a few minutes. Then you went quiet.";
-  if (s.has("saved") && leaks === 3) return "Jarvis says you pulled a man off a fire, and you took the Klan's secrets. Both were the job.";
+  if (s.has("saved") && !leaks) return "Jarvis says you got Thomas Reid out. Then you went quiet.";
+  if (s.has("saved") && leaks === 3) return "Jarvis says you got Thomas Reid across the bridge, and you took the Klan's secrets. Both were the job.";
   return "Jarvis files the night away. He takes a point off for the way you drive.";
 }
 
@@ -544,8 +586,9 @@ export function buildEnding(s, exposed) {
   else title = "You Told Some of It";
   const verdict = [nightOf(s), paperwork(s), jarvisNote(s, exposed, leaks)].join(" ");
   const yours = [];
-  if (s.has("burned")) yours.push("Thomas Reid burned. The KKCars threw him in. You watched.");
-  else if (s.has("saved")) yours.push("You pulled Thomas Reid off the fire. Mae and the kids got into the trees.");
+  if (s.has("reidDead")) yours.push("You fought the two men and lost. They threw Thomas Reid on the fire. You drove for the bridge.");
+  else if (s.has("burned")) yours.push("Thomas Reid burned. His family watched. Then you drove for the bridge.");
+  else if (s.has("saved")) yours.push("You beat the two men before the fire. You drove Thomas Reid across the bridge.");
   else if (s.has("defended")) yours.push("Twenty neighbors stood on the fence with shotguns. The KKCars left.");
   else if (s.has("warned")) yours.push("The Reids slept at a cousin's house. The house still lost its windows.");
   else if (s.has("fightLost")) yours.push("You fought them and went down. Reid's family ran while they were busy with you.");

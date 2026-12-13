@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { buildWorld, LM, groundHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
-import { ITEMS, buildEnding } from "./story.js";
+import { ITEMS, CAST, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
 import * as audio from "./audio.js";
 import * as ui from "./ui.js";
@@ -358,6 +358,10 @@ let endingNow = false;
 const cinema = createCinema({
   scene, camera, ui, audio, keys, player,
   get S() { return S; },
+  wearRobe: () => {
+    S.set("hasRobe");
+    setRobe(true);
+  },
   onThen: (id) => setStage(id),
   onExposed: () => finish(true),
   markEnding: () => { endingNow = true; },
@@ -416,12 +420,12 @@ function setStage(id) {
   ui.detect(null);
   ui.setHealth(null);
   const vote = id === "plaza";
-  const klan = !vote && id !== "free";
-  setRobe(klan);
+  setRobe(id !== "plaza" && id !== "free" && S.has("hasRobe"));
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
-  ui.setMission(id === "free" ? stage.title : vote ? "Save the World" : "Get into the KKK", stage.objective);
+  const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : "Get into the KKK";
+  ui.setMission(missionName, stage.objective);
   audio.sfx("item");
 }
 const dist2 = (p) => {
@@ -659,27 +663,26 @@ const stages = {
   fight: () => {
     const fire = makeFire(LM.farmHouse.x - 14, LM.farmHouse.z - 12);
     const fx = LM.farmHouse.x, fz = LM.farmHouse.z;
-    teleport(fx - 8, fz - 14, Math.PI / 4);
+    teleport(fx - 8, fz - 16, 0.35);
     player.health = 100;
     ui.setHealth(100);
-    const foes = [[-4, -4], [4, -3], [-3, 4], [5, 4]].map(([dx, dz]) => new Brawler(scene, player.pos.x + dx, player.pos.z + dz));
-    const reid = makeHuman({ coat: 0x5a5040, skin: 0x5c3a24, hat: false });
-    reid.root.position.set(fx - 4, 0, fz - 8);
+    const foes = [[-5.2, -1.2], [-2.4, -2.6]].map(([dx, dz]) => new Brawler(scene, fx + dx, fz + dz));
+    const reid = makeHuman({ coat: 0x4a4a3a, pants: 0x3a3a30, skin: 0x5c3a24, hat: false, hair: 0x0c0a08 });
+    reid.root.position.set(fx - 3.2, 0, fz - 8.5);
+    reid.root.rotation.y = Math.PI;
+    reid.posed = true;
+    reid.armL.rotation.x = reid.armR.rotation.x = 0.4;
     scene.add(reid.root);
     let over = false;
     return {
-      title: "The Yard",
-      objective: ["Keep them busy until the family gets into the trees.", "Press *F* or click to swing."],
+      title: "Save the Black guy",
+      objective: ["Two of them have *Thomas Reid*.", "Beat them. Press *F* or click.", "Then get him to the car."],
       markers: [],
       update(dt) {
-        const rp = reid.root.position;
-        const dx = LM.woods.x - rp.x, dz = LM.woods.z - rp.z, d = Math.hypot(dx, dz);
-        if (d > 1) {
-          rp.x += (dx / d) * 5 * dt;
-          rp.z += (dz / d) * 5 * dt;
-          reid.root.rotation.y = Math.atan2(dx, dz);
-          reid.animate(dt, 5);
-        } else reid.root.visible = false;
+        const s = Math.sin(gameTime * 3);
+        reid.body.position.y = Math.abs(s) * 0.03;
+        reid.armL.rotation.x = 0.35 + s * 0.08;
+        reid.armR.rotation.x = 0.35 - s * 0.08;
         foes.forEach((f) => f.update(dt, player.pos, (dmg) => {
           player.health -= blackSkin() ? Math.ceil(dmg * 1.5) : dmg;
           ui.setHealth(player.health);
@@ -687,14 +690,147 @@ const stages = {
           camShake = 0.25;
         }));
         if (over) return;
-        if (foes.every((f) => f.down)) { over = true; setTimeout(() => openDialogue("k_fight_won"), 900); }
-        else if (player.health <= 0) { over = true; S.set("fightLost"); openDialogue("k_fight_lost"); }
+        if (foes.every((f) => f.down)) {
+          over = true;
+          reid.root.visible = false;
+          setTimeout(() => openDialogue("k_fight_won"), 900);
+        } else if (player.health <= 0) {
+          over = true;
+          reid.root.visible = false;
+          S.set("fightLost");
+          openDialogue("k_fight_lost");
+        }
       },
       foes,
       cleanup: () => {
         foes.forEach((f) => scene.remove(f.model.root));
         scene.remove(reid.root);
         removeFire(fire);
+        ui.setHealth(null);
+      },
+    };
+  },
+
+  escape: () => {
+    const withReid = S.has("saved") && !S.has("fightLost") && !S.has("reidDead");
+    let car = player.car;
+    if (!car) {
+      car = cars.find((c) => c.kind !== "locked" && Math.hypot(c.pos.x - LM.farm.x, c.pos.z - LM.farm.z) < 90);
+    }
+    if (!car) {
+      car = new Car(scene, 0x2c3a2a, LM.farm.x, LM.farm.z, Math.PI, "sedan");
+      cars.push(car);
+    }
+    if (player.car && player.car !== car) exitCar(true);
+    car.pos.set(LM.farm.x + 2, 0, LM.farm.z - 4);
+    car.heading = Math.PI;
+    car.speed = 0;
+    if (player.car !== car) enterCar(car);
+    else car.sync(0);
+    player.health = 100;
+    let passenger = null;
+    if (withReid) {
+      passenger = makeHuman({ coat: 0x4a4a3a, pants: 0x3a3a30, skin: 0x5c3a24, hat: false, hair: 0x0c0a08 });
+      passenger.root.scale.setScalar(0.62);
+      passenger.root.position.set(0.42, 0.42, 0.05);
+      car.mesh.add(passenger.root);
+    }
+    const hunters = [18, 32].map((back, i) => {
+      const hunter = new Car(scene, i ? 0x141416 : 0x0e0e10, car.pos.x, car.pos.z + back, Math.PI, "sedan");
+      hunter.kind = "locked";
+      const rider = makeRobed();
+      rider.root.scale.setScalar(0.7);
+      rider.root.position.set(0, 0.55, -0.15);
+      hunter.mesh.add(rider.root);
+      hunter.catchT = 0;
+      cars.push(hunter);
+      return hunter;
+    });
+    let done = false;
+    let line = 0;
+    let lineT = 0;
+    const lines = withReid
+      ? [
+          "The KKCars are following you. Thomas Reid is in the car. Escape to the bridge.",
+          "Stay on the south road. The bridge is ahead.",
+          "There. The bridge. Do not stop.",
+        ]
+      : [
+          "The KKCars are following you. Escape to the bridge.",
+          "Stay on the south road. The bridge is ahead.",
+          "There. The bridge. Do not stop.",
+        ];
+    const say = (text) => {
+      ui.subtitle(CAST.jarvis, text, "voice");
+      audio.say("jarvis", text);
+      lineT = 5;
+    };
+    return {
+      title: withReid ? "Escape with the Black Guy" : "Escape the KKK",
+      objective: withReid
+        ? ["*Thomas Reid* is in the car.", "The *KKCars* are behind you.", "Drive to the *bridge*."]
+        : ["They know who you are.", "The *KKCars* are behind you.", "Drive to the *bridge*."],
+      markers: [{
+        pos: LM.bridge,
+        r: 16,
+        fast: true,
+        onEnter: () => {
+          if (done) return false;
+          if (!player.car) {
+            ui.toast("Get in the car.");
+            return false;
+          }
+          done = true;
+          ui.subtitle(null);
+          openDialogue(withReid ? "k_escaped_saved" : "k_escaped");
+        },
+      }],
+      hunters,
+      update(dt) {
+        lineT = Math.max(0, lineT - dt);
+        if (lineT === 0 && line > 0) ui.subtitle(null);
+        const z = (player.car ? player.car.pos : player.pos).z;
+        const next = line === 0 ? 0 : line === 1 ? 760 : line === 2 ? 540 : -1;
+        if (next >= 0 && (line === 0 || z < next)) {
+          say(lines[line]);
+          line += 1;
+        }
+        if (!player.car) return;
+        const q = player.car.pos;
+        const heading = player.car.heading;
+        const fx = Math.sin(heading), fz = Math.cos(heading);
+        const rx = Math.cos(heading), rz = -Math.sin(heading);
+        hunters.forEach((hunter, i) => {
+          const side = (i - 0.5) * 7;
+          const goal = { x: q.x - fx * 16 + rx * side, z: q.z - fz * 16 + rz * side };
+          const input = chaseInput(hunter, goal, dt);
+          const d = Math.hypot(hunter.pos.x - q.x, hunter.pos.z - q.z);
+          if (d < 14) {
+            input.throttle = 0.35;
+            input.brake = Math.min(1, (14 - d) / 6);
+          }
+          const impact = hunter.drive(dt, input, d < 24 ? 20 : 27);
+          if (impact > 6) audio.sfx("crash");
+          hunter.catchT = d < 6.5 ? hunter.catchT + dt : Math.max(0, hunter.catchT - dt * 0.6);
+          if (hunter.catchT > 2.4) {
+            hunter.catchT = 0;
+            ui.toast("They are on you.", "down");
+            S.add(-15);
+            player.car.speed *= 0.4;
+            const a = Math.random() * Math.PI * 2;
+            hunter.pos.set(q.x - fx * 70 + Math.cos(a) * 8, 0, q.z - fz * 70 + Math.sin(a) * 8);
+            if (S.exposed) finish(true);
+          }
+        });
+      },
+      cleanup: () => {
+        ui.subtitle(null);
+        if (passenger) car.mesh.remove(passenger.root);
+        hunters.forEach((hunter) => {
+          scene.remove(hunter.mesh);
+          const i = cars.indexOf(hunter);
+          if (i >= 0) cars.splice(i, 1);
+        });
       },
     };
   },
@@ -1007,7 +1143,7 @@ function updateMarkers() {
     const r = inCar ? m.r + 3 : m.r;
     m.mesh.children[0].material.opacity = Math.min(0.22, Math.max(0.03, (Math.sqrt(d2) - m.r) / 60));
     const inside = d2 < r * r;
-    if (inside && !m.inside && m.onEnter && (!inCar || Math.abs(player.car.speed) < 8)) {
+    if (inside && !m.inside && m.onEnter && (!inCar || m.fast || Math.abs(player.car.speed) < 8)) {
       m.inside = true;
       const res = m.onEnter();
       if (res === false) m.inside = false;
@@ -1330,7 +1466,7 @@ function missionScreen() {
       h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
       h("h2", {}, "Get into the KKK"),
       h("p", { class: "brief" }, "Your job is to get into the KKK. Do not make them suspicious. Save the people they want to burn. You are John Perkins. You sell insurance. People do not look at you twice."),
-      h("div", { class: "note" }, "This story has racist violence in it. A cross is burned. A man can be thrown on the fire if you do not stop it. No slurs. Some of it is real. Some people are made up."),
+      h("div", { class: "note" }, "This story has racist violence in it. A cross is burned. You can stop them before the fire, or watch. Then you may have to drive away. No slurs. Some of it is real. Some people are made up."),
       blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "This mission is harder if you picked black skin.") : null,
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
@@ -1364,7 +1500,7 @@ function begin() {
   audio.unlock();
   audio.crowd(false);
   audio.music("klan");
-  setRobe(true);
+  setRobe(false);
   lockPointer();
   openDialogue("intro");
 }
