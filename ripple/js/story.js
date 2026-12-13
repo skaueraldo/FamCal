@@ -13,20 +13,22 @@ export const CAST = {
   clerk: "Clerk",
   hal: "Hal Mercer",
   duke: "Dan Duke",
+  guard: "Guard",
+  speaker: "Congressman Hale",
 };
 
 export const ITEMS = {
-  ritual: { name: "The oath and passwords", desc: "What they swear, what they say at the door, how they shake hands." },
-  roster: { name: "Membership book", desc: "Names, addresses and jobs out of the secretary's ledger. Plenty of policemen." },
-  raid: { name: "Plans for Friday", desc: "Who's riding, whose cars, which road, and what time." },
-  witness: { name: "What you saw at the Reid place", desc: "Your notes from that night. Names, faces, a license plate." },
+  ritual: { name: "The oath and passwords", desc: "The words they swear, the words at the door, and the handshake." },
+  roster: { name: "Membership book", desc: "Names, homes, and jobs. A lot of them are police." },
+  raid: { name: "Plans for Friday", desc: "Who is riding, which cars, which road, and what time." },
+  witness: { name: "What you saw at the Reid place", desc: "Your notes from that night. Names, faces, and a car plate." },
 };
 
 export const HISTORY = [
-  "The Superman radio show really did spend sixteen episodes making a joke of the Klan with the Klan's own passwords. Kids played it at recess. Recruiting dipped. Bedsheets stayed in stock.",
-  "Dan Duke did take them to court. Georgia tore up the charter in 1947. The Klan incorporated again under another name, the way a man who got thrown out of a bar comes back in a different hat.",
-  "That same summer, real people were murdered for voting and for being in the wrong car. Maceo Snipes. George Dorsey and three others at Moore's Ford. Nobody was convicted. Thomas Reid is made up, so the fire in this game isn't pretending it invented the body count.",
-  "Stetson Kennedy, the famous infiltrator, later turned out to have stitched another man's reports into his own legend. Even the hero of the true story was partly a remix. You were in good company.",
+  "The Superman radio show really did use the Klan's own passwords for sixteen weeks. Kids heard it at school. Fewer men joined.",
+  "Dan Duke did take them to court. Georgia tore up their charter in 1947. The Klan came back under a new name.",
+  "That same summer, real people were killed for voting, and for being in the wrong car. Maceo Snipes. George Dorsey and three others at Moore's Ford. No one was found guilty. Thomas Reid is made up. This game did not invent those deaths.",
+  "Stetson Kennedy got inside the Klan, but he also used another man's notes and said they were his. Even the real story got mixed up.",
 ];
 
 export const nodes = {
@@ -34,17 +36,17 @@ export const nodes = {
     set: "street",
     where: "Atlanta, Georgia. April 1946",
     lines: [
-      ["jarvis", "Can you hear me? Tap the earpiece twice if you can hear me.", "crane"],
-      ["jarvis", "Okay. Good. You're in. Spring of '46."],
-      ["perkins", "Smells like coal smoke out here.", "perkins"],
-      ["jarvis", "That'll be the rail yards. Listen, I've only got you for a minute."],
-      ["jarvis", "Your name's John Perkins. You sell farm insurance out of Macon and you don't think much about anything."],
-      ["jarvis", "The Klan's signing men up again. Black soldiers are coming home and going down to the courthouse to register, and some people in this town can't stand it."],
-      ["jarvis", "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned."],
-      ["jarvis", "Get inside. Find out what they're planning, write it down, and get it to people who'll do something with it."],
-      ["jarvis", "And don't get caught. If they figure you out I have to pull you, and whatever you didn't finish stays that way."],
+      ["jarvis", "Can you hear me? Tap your ear two times.", "crane"],
+      ["jarvis", "Good. You are in. It is spring, 1946."],
+      ["perkins", "It smells like smoke out here.", "perkins"],
+      ["jarvis", "That is the train yard. Listen. I only have a minute."],
+      ["jarvis", "Your name is John Perkins. You sell farm insurance in Macon. You stay quiet."],
+      ["jarvis", "The Klan is getting new men. Black soldiers are coming home. They want to vote. Some people here hate that."],
+      ["jarvis", "Your job: get into the KKK. Do not make them suspicious. Save the people they want to burn."],
+      ["jarvis", "Find out their plan. Write it down. Give it to people who will use it."],
+      ["jarvis", "Do not get caught. If they find you out, I pull you back. Then the job stays undone."],
       ["perkins", "Where do I start?"],
-      ["jarvis", "Barber shop on the corner, Thursday after closing. Ask for Barnett. The green Ford at the curb is yours. Keys are under the mat."],
+      ["jarvis", "The barber shop on the corner. Thursday, after it closes. Ask for Barnett. The green Ford is yours. The keys are under the mat. Keep the robe on."],
     ],
     choices: [{ then: "recruit" }],
   },
@@ -54,14 +56,14 @@ export const nodes = {
     where: "Dixie Barber Shop. Thursday, after closing",
     lines: [
       ["barnett", "You Perkins? Come over here, out of the light.", "wide"],
-      ["barnett", "Coy Barnett. I do the signing up for this side of town. You smoke?"],
+      ["barnett", "Coy Barnett. I sign men up on this side of town. You smoke?"],
       ["perkins", "Not tonight."],
-      ["barnett", "Ten dollars gets you in. Robe's six-fifty on top of that, and don't buy the cheap one, it looks like a bedsheet."],
-      ["barnett", "We got doctors. Got a judge, maybe two. Got half the night shift at the Fourth Precinct. This ain't a bunch of drunks out in a field."],
-      ["barnett", "So what's your reason?"],
+      ["barnett", "Ten dollars gets you in. You brought your own robe. Good. The cheap ones look like a bedsheet."],
+      ["barnett", "We have doctors. We have a judge, maybe two. Half the night police are with us. This is not a bunch of drunks in a field."],
+      ["barnett", "So why do you want in?"],
     ],
     choices: [
-      { label: "Talk about your uncle", say: "My uncle rode with you boys back in '24. He'd want me in.", do: (s) => s.add(10), go: "k_recruit2" },
+      { label: "Talk about your uncle", say: "My uncle rode with you in 1924. He would want me in.", do: (s) => s.add(10), go: "k_recruit2" },
       { label: "Ask which judge", say: "Which judge?", do: (s) => { s.add(-15); s.set("askedPolice"); }, go: "k_recruit2" },
     ],
   },
@@ -71,15 +73,15 @@ export const nodes = {
     lines: (s) => [
       ...(s.has("askedPolice")
         ? [
-            ["barnett", "Huh. You ask a lot of questions for a man who ain't paid yet."],
-            ["~", "He looks at you a while. Then he can't help himself."],
-            ["barnett", "Hollis. Ray, he's a detective. Couple more. You'll meet 'em."],
+            ["barnett", "You ask a lot of questions for a man who has not paid yet."],
+            ["~", "He looks at you. Then he talks anyway."],
+            ["barnett", "Hollis. Ray. Ray is a detective. A couple more. You will meet them."],
           ]
         : [
-            ["barnett", "Well, alright then."],
-            ["~", "He takes your ten dollars and writes you a receipt on the back of a seed catalog."],
+            ["barnett", "All right then."],
+            ["~", "He takes your ten dollars. He writes a receipt on the back of a seed book."],
           ]),
-      ["barnett", "Saturday night. Stone Mountain. Take the county road east till you see the fire, you can't miss it."],
+      ["barnett", "Saturday night. Stone Mountain. Take the county road east. Park at the end. Walk the short path into the trees. You will see the fire."],
     ],
     choices: [{ then: "mountain" }],
   },
@@ -88,17 +90,17 @@ export const nodes = {
     set: "mountain",
     where: "Stone Mountain. Saturday night",
     lines: [
-      ["~", "There must be five hundred of them.", "wide"],
-      ["nighthawk", "New men up front. Hats off."],
+      ["~", "There are hundreds of them.", "wide"],
+      ["nighthawk", "New men, up front. Hats off."],
       ["barnett", "Go on. Go on up.", "barnett"],
-      ["nighthawk", "Raise your right hand and say it after me. And don't mumble, the Lord can hear you and so can I."],
-      ["nighthawk", "I, in the presence of God and man, most solemnly pledge, promise and swear..."],
-      ["~", "Then the handshake. Then the words for the door. Somebody behind you is crying."],
+      ["nighthawk", "Raise your right hand. Say it after me. Do not mumble."],
+      ["nighthawk", "I promise, in front of God and these men..."],
+      ["~", "Then the handshake. Then the words for the door. Someone behind you is crying."],
     ],
     choices: [
-      { label: "Say it with them and remember every word", do: (s) => s.give("ritual"), after: [["~", "You say it. You keep it."]], then: "meeting" },
-      { label: "Write the passwords on your shirt cuff", after: [["~", "While they're all looking at the cross you write on your cuff with a pencil stub."]], do: (s) => { s.give("ritual"); s.set("exact"); s.add(-10); }, then: "meeting" },
-      { label: "Move your lips and keep your head down", do: (s) => s.add(5), then: "meeting" },
+      { label: "Say it and remember every word", do: (s) => s.give("ritual"), after: [["~", "You say it. You remember it."]], then: "meeting" },
+      { label: "Write the passwords on your sleeve", after: [["~", "While they look at the cross, you write the words on your sleeve."]], do: (s) => { s.give("ritual"); s.set("exact"); s.add(-10); }, then: "meeting" },
+      { label: "Move your lips and look down", do: (s) => s.add(5), then: "meeting" },
     ],
   },
 
@@ -106,15 +108,15 @@ export const nodes = {
     set: "hall",
     where: "Klavern No. 1. Tuesday night",
     lines: [
-      ["cyclops", "Dues. Coy, pass the hat. Hayes, you're two weeks behind and don't think I don't know it.", "wide"],
-      ["cyclops", "Complaints. Go on, Earl."],
-      ["earl", "Colored fella at the rail yard, back from overseas, still thinks he's a sergeant. And the Tate widow on Ponders is renting rooms to the wrong people again."],
+      ["cyclops", "Dues. Coy, pass the hat. Hayes, you are two weeks late.", "wide"],
+      ["cyclops", "Problems. Go on, Earl."],
+      ["earl", "A Black man at the train yard came home from the war. He still acts like a sergeant. And the Tate widow is renting rooms to the wrong people again."],
       ["~", "The man in front of you has his robe on over a police uniform. You can see the cuffs."],
-      ["secretary", "Lyle, I'm putting the book out in my car. Somebody's been in my desk."],
+      ["secretary", "Lyle, I am putting the book in my car. Someone was in my desk."],
       ["cyclops", "Lock it."],
     ],
     choices: [
-      { label: "Slip out back after the book", then: "ledger" },
+      { label: "Follow the book outside", then: "ledger" },
       { label: "Stay in your seat", go: "k_order" },
     ],
   },
@@ -123,9 +125,9 @@ export const nodes = {
     set: "lot",
     where: "Behind the hall",
     lines: [
-      ["perkins", "Hollis, patrolman. Ray, detective. Gaines, deputy sheriff...", "perkins"],
-      ["perkins", "Pope. Alderman Pope. Jesus."],
-      ["~", "You copy until your hand cramps."],
+      ["perkins", "Hollis, patrolman. Ray, detective. Gaines, deputy...", "perkins"],
+      ["perkins", "Pope. Alderman Pope."],
+      ["~", "You copy until your hand hurts."],
     ],
     choices: [{ go: "k_order" }],
   },
@@ -133,10 +135,10 @@ export const nodes = {
   k_caught: {
     set: "lot",
     where: "Behind the hall",
-    lines: [["earl", "Perkins? The hell are you doing out here?"]],
+    lines: [["earl", "Perkins? What are you doing out here?"]],
     choices: [
-      { label: "Say you're looking for the outhouse", say: "Looking for the outhouse. That coffee goes right through me.", do: (s) => { s.add(-15); s.set("outhouse"); }, go: "k_caught2" },
-      { label: "Say you're watching the cars", say: "Watching the cars. Reds have been cutting tires all over town.", do: (s) => s.add(-10), go: "k_caught2" },
+      { label: "Say you are looking for the outhouse", say: "Looking for the outhouse. That coffee went right through me.", do: (s) => { s.add(-15); s.set("outhouse"); }, go: "k_caught2" },
+      { label: "Say you are watching the cars", say: "Watching the cars. People have been cutting tires all over town.", do: (s) => s.add(-10), go: "k_caught2" },
     ],
   },
 
@@ -154,14 +156,14 @@ export const nodes = {
     where: "Klavern No. 1",
     lines: [
       ["cyclops", "One more thing before we pray. Thomas Reid.", "wide"],
-      ["cyclops", "Army sergeant. Came home from France with a mouth on him. Lives out the end of the south county road."],
-      ["cyclops", "He's been carrying his neighbors to the courthouse to register. Eleven of 'em now."],
+      ["cyclops", "He was an army sergeant. He came home from France and he speaks up. He lives at the end of the south road."],
+      ["cyclops", "He has been driving his neighbors to the courthouse so they can vote. Eleven of them now."],
       ["cyclops", "Friday night we go see him."],
-      ["cyclops", "Need somebody to drive the lead car. Somebody who knows those roads."],
+      ["cyclops", "We need someone to drive the first car. Someone who knows those roads."],
     ],
     choices: [
-      { label: "Raise your hand", do: (s) => { s.give("raid"); s.set("driver"); s.add(10); }, after: [["cyclops", "Perkins. Good man."]], go: "k_thursday" },
-      { label: "Keep your hands in your lap", after: [["earl", "I'll do it, Lyle."]], go: "k_thursday" },
+      { label: "Raise your hand", do: (s) => { s.give("raid"); s.set("driver"); s.add(10); }, after: [["cyclops", "Perkins. Good."]], go: "k_thursday" },
+      { label: "Keep your hands down", after: [["earl", "I will do it, Lyle."]], go: "k_thursday" },
     ],
   },
 
@@ -170,15 +172,15 @@ export const nodes = {
     where: "Your room on Luckie Street. Thursday night",
     lines: (s) => [
       ["jarvis", "You there?", "wide"],
-      ["perkins", "Yeah."],
-      ["jarvis", "I went looking for Thomas Reid in our records. Couldn't find him after this summer. That could mean anything."],
-      ["jarvis", "I'm not supposed to tell you what to do."],
-      s.has("driver") ? ["jarvis", "They're expecting you behind the wheel Friday. Whatever you do, they'll notice."] : ["jarvis", "You've got till Friday."],
+      ["perkins", "Yes."],
+      ["jarvis", "I looked for Thomas Reid in the records. I cannot find him after this summer. That could mean anything."],
+      ["jarvis", "I am not supposed to tell you what to do."],
+      s.has("driver") ? ["jarvis", "They want you to drive on Friday. If you do something else, they will notice."] : ["jarvis", "You have until Friday."],
     ],
     choices: [
-      { label: "Drive out and warn him tonight", say: "Where'd I put the keys.", then: "warn" },
+      { label: "Drive out and warn him tonight", say: "Where did I put the keys.", then: "warn" },
       { label: "Call the police", do: (s) => s.set("calledPolice"), then: "police" },
-      { label: "Ride with them", after: [["jarvis", "...Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
+      { label: "Ride with them", after: [["jarvis", "Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
     ],
   },
 
@@ -186,18 +188,18 @@ export const nodes = {
     set: "porch",
     where: "The Reid place. Thursday, late",
     lines: (s) => [
-      ...(s.has("late") ? [["~", "The sky's already going gray. A truck slowed down on the road back there to get a look at you.", "wide"]] : []),
-      ["reid", "That's far enough.", s.has("late") ? undefined : "wide"],
-      ["reid", "I know what kind of man drives out here this time of night. Say what you came to say."],
-      ["perkins", "Friday. They're coming Friday, late."],
-      ["reid", "And you're telling me why?"],
+      ...(s.has("late") ? [["~", "The sky is already getting light. A truck slowed down to look at you.", "wide"]] : []),
+      ["reid", "That is far enough.", s.has("late") ? undefined : "wide"],
+      ["reid", "I know what kind of man drives out here this late. Say what you came to say."],
+      ["perkins", "Friday. They are coming Friday, late."],
+      ["reid", "And you are telling me why?"],
       ["perkins", "Does it matter?"],
       ["mae", "Tom."],
-      ["reid", "I didn't come back from France to run off my own land."],
+      ["reid", "I did not come home from France to run off my own land."],
     ],
     choices: [
-      { label: "Ask him to take the family into town", say: "Take Mae and the kids to your cousin's. One night. Then stand on your land all you want.", after: [["reid", "...One night."]], do: (s) => { s.set("warned"); s.add(-20); }, go: "k_friday_warned" },
-      { label: "Tell him to get his neighbors out", say: "Then don't be out here alone. Get every man you trust on that fence Friday.", after: [["reid", "I can get some."]], do: (s) => { s.set("warned"); s.set("defended"); s.add(-25); }, go: "k_friday_warned" },
+      { label: "Ask him to take the family into town", say: "Take Mae and the kids to your cousin. One night. Then stand on your land.", after: [["reid", "One night."]], do: (s) => { s.set("warned"); s.add(-20); }, go: "k_friday_warned" },
+      { label: "Tell him to get his neighbors", say: "Then do not be out here alone. Get every man you trust on that fence Friday.", after: [["reid", "I can get some."]], do: (s) => { s.set("warned"); s.set("defended"); s.add(-25); }, go: "k_friday_warned" },
     ],
   },
 
@@ -206,9 +208,9 @@ export const nodes = {
     where: "Payphone on Peachtree. Thursday night",
     lines: [
       ["sergeant", "Fourth Precinct.", "perkins"],
-      ["perkins", "There's going to be trouble Friday night. The Reid place, end of the south county road. Klan."],
+      ["perkins", "There will be trouble Friday night. The Reid place, at the end of the south road. The Klan."],
       ["sergeant", "Uh huh."],
-      ["sergeant", "And who's this?"],
+      ["sergeant", "And who is this?"],
       ["~", "You hang up."],
     ],
     choices: [{ do: (s) => s.add(-35), go: "k_police2" }],
@@ -218,10 +220,10 @@ export const nodes = {
     set: "hall",
     where: "Klavern No. 1. Friday evening",
     lines: [
-      ["cyclops", "Funny thing. Hollis says somebody called the Fourth last night about Friday.", "wide"],
-      ["cyclops", "Knew the road. Knew the name."],
-      ["cyclops", "Anybody want to tell me about that?"],
-      ["~", "Nobody does. You don't either."],
+      ["cyclops", "Funny thing. Hollis says someone called the police last night about Friday.", "wide"],
+      ["cyclops", "They knew the road. They knew the name."],
+      ["cyclops", "Does anyone want to tell me about that?"],
+      ["~", "No one does. You do not either."],
     ],
     choices: [{ go: "k_friday_away" }],
   },
@@ -231,7 +233,7 @@ export const nodes = {
     where: "The Reid place. Friday, midnight",
     lines: [
       ["earl", "Light it.", "wide"],
-      ["earl", "Thomas Reid! Come on out here!"],
+      ["earl", "Thomas Reid! Come out here!"],
       ["reid", "Get off my land."],
       ["earl", "Get him."],
       ["!", "Two of them drag Thomas Reid off the porch and down to the fire.", "drag"],
@@ -239,7 +241,7 @@ export const nodes = {
       ["earl", "He wanted the courthouse. He can have the fire.", "earl"],
     ],
     choices: [
-      { label: "Save the black guy", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
+      { label: "Pull him off the fire", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
       { label: "Let him burn", do: (s) => { s.set("burned"); s.give("witness"); }, go: "k_burned" },
     ],
   },
@@ -247,10 +249,10 @@ export const nodes = {
   k_saved: {
     set: "ride",
     lines: [
-      ["!", "You get between them and the fire and pull Reid clear. His shirt is scorched. He is alive.", "save"],
+      ["!", "You get between them and the fire and pull Reid out. His shirt is burned. He is alive.", "save"],
       ["earl", "Perkins. You just ended yourself."],
       ["~", "He gets Mae and the kids into the trees. The men in the hoods let him go. They will not let you go."],
-      ["jarvis", "Get to the car. I'm bringing you home."],
+      ["jarvis", "Get to the car. I am bringing you home."],
     ],
     choices: [{ do: (s) => s.add(-20), finish: true }],
   },
@@ -258,7 +260,7 @@ export const nodes = {
   k_burned: {
     set: "ride",
     lines: [
-      ["~", "Mae is screaming from the porch. The kids are at the window.", "window"],
+      ["~", "Mae is screaming on the porch. The kids are at the window.", "window"],
       ["~", "You stay by the car.", "perkins"],
       ["jarvis", "John. Get out of there."],
     ],
@@ -269,10 +271,10 @@ export const nodes = {
     set: "yard",
     where: "The Reid place",
     lines: [
-      ["~", "The last one goes down with his hood turned around backwards.", "wide"],
-      ["earl", "Perkins, you crazy drunk son of a bitch..."],
-      ["~", "By the time they're up, the Reids are gone into the trees."],
-      ["~", "They let you leave. They think you were drunk. They won't ever trust you again."],
+      ["~", "The last one goes down. His hood is on backwards.", "wide"],
+      ["earl", "Perkins, you crazy drunk..."],
+      ["~", "By the time they get up, the Reids are gone into the trees."],
+      ["~", "They let you leave. They think you were drunk. They will not trust you again."],
     ],
     choices: [{ go: "k_after_ride" }],
   },
@@ -282,7 +284,7 @@ export const nodes = {
     where: "The Reid place",
     lines: [
       ["~", "A boot. Then nothing.", "wide"],
-      ["barnett", "You're lucky we like you, Perkins. Swinging on Earl like that."],
+      ["barnett", "You are lucky we like you, Perkins. Hitting Earl like that."],
       ["~", "While they were busy with you, Reid got his family into the trees."],
     ],
     choices: [{ go: "k_after_ride" }],
@@ -294,21 +296,21 @@ export const nodes = {
     lines: (s) => {
       if (s.has("intervened"))
         return [
-          ["jarvis", "They're alive. All five. Spent the night in a neighbor's root cellar.", "wide"],
-          ["jarvis", "How's your face?"],
+          ["jarvis", "They are alive. All five. They hid in a neighbor's cellar.", "wide"],
+          ["jarvis", "How is your face?"],
           ["perkins", "Ugly."],
         ];
       if (s.has("horn"))
         return [
-          ["jarvis", "He's alive. Broken arm.", "wide"],
+          ["jarvis", "He is alive. His arm is broken.", "wide"],
           ["perkins", "Barnett watched me in the mirror the whole way back."],
-          ["jarvis", "Then he's going to keep watching."],
+          ["jarvis", "Then he is going to keep watching."],
         ];
       return [
-        ["jarvis", "Nine days in Grady Hospital. He'll live.", "wide"],
-        ["jarvis", "Eleven of his neighbors went down Monday and took their names off the rolls."],
-        ["perkins", "I got the plates. I got all the names."],
-        ["jarvis", "Then write it down while you still remember it."],
+        ["jarvis", "Nine days in the hospital. He will live.", "wide"],
+        ["jarvis", "On Monday, eleven of his neighbors took their names off the voter list."],
+        ["perkins", "I got the car plates. I got the names."],
+        ["jarvis", "Write it down while you still remember."],
       ];
     },
     choices: [{ finish: true }],
@@ -320,14 +322,14 @@ export const nodes = {
     lines: (s) => [
       ...(s.has("defended")
         ? [
-            ["earl", "Twenty of 'em! Lined up on the fence with lamps and shotguns like they knew we was coming.", "wide"],
+            ["earl", "Twenty of them. Lined up on the fence with lamps and shotguns. They knew we were coming.", "wide"],
             ["cyclops", "They did know."],
           ]
         : [
-            ["earl", "House was empty. We shot the windows out, for all the good it did.", "wide"],
-            ["cyclops", "Somebody told him."],
+            ["earl", "The house was empty. We shot the windows out. It did nothing.", "wide"],
+            ["cyclops", "Someone told him."],
           ]),
-      ["cyclops", "Somebody in this room told him."],
+      ["cyclops", "Someone in this room told him."],
       ["~", "He looks down the rows, one face at a time."],
     ],
     choices: [{ finish: true }],
@@ -337,10 +339,10 @@ export const nodes = {
     set: "hall",
     where: "Klavern No. 1. The next Tuesday",
     lines: (s) => [
-      ["earl", "...and he's crawling around in the yard, and the young'uns screaming at the window.", "wide"],
-      ["barnett", "He'll live. Won't be carrying anybody to the courthouse, though."],
-      ...(s.has("calledPolice") ? [["earl", "And Hollis didn't even bother taking his badge off."]] : []),
-      ["~", "Eleven names came off the voter rolls the next week."],
+      ["earl", "He was crawling in the yard. The kids were screaming at the window.", "wide"],
+      ["barnett", "He will live. He will not be driving anyone to the courthouse, though."],
+      ...(s.has("calledPolice") ? [["earl", "And Hollis did not even take his badge off."]] : []),
+      ["~", "Eleven names came off the voter list the next week."],
     ],
     choices: [{ finish: true }],
   },
@@ -349,11 +351,11 @@ export const nodes = {
     set: "wire",
     where: "Western Union, Forsyth Street",
     lines: (s) => [
-      ["clerk", "New York? First ten words is a dollar ten.", "wide"],
-      ["perkins", "It's going to be a lot more than ten words."],
-      ["~", "In June, Superman goes up against a gang in white hoods on the radio. Sixteen episodes, using the Klan's own passwords."],
-      s.has("exact") ? ["jarvis", "Your cuff notes were word for word. They'll have to rewrite the whole ritual."] : ["jarvis", "They'll change the passwords. The writers will just change them back."],
-      ["jarvis", "Somebody in that hall knows there's a leak now. Watch behind you."],
+      ["clerk", "New York? The first ten words cost a dollar ten.", "wide"],
+      ["perkins", "It is going to be a lot more than ten words."],
+      ["~", "In June, Superman fights a gang in white hoods on the radio. Sixteen weeks. They use the Klan's own passwords."],
+      s.has("exact") ? ["jarvis", "Your notes were word for word. They will have to change the whole ritual."] : ["jarvis", "They will change the passwords. The writers will just change them back."],
+      ["jarvis", "Someone in that hall knows there is a leak now. Watch behind you."],
     ],
     choices: [{ then: "leaks" }],
   },
@@ -362,11 +364,11 @@ export const nodes = {
     set: "paper",
     where: "Atlanta Daily Ledger, back door",
     lines: [
-      ["hal", "Where'd you get this?", "wide"],
-      ["perkins", "Found it."],
-      ["hal", "Sure you did. Pearson'll run it. He runs everything."],
-      ["~", "The column goes out to four hundred papers. Two patrolmen resign. Alderman Pope says he's never heard of the Klan."],
-      ["jarvis", "They're going through people's houses now. Be careful."],
+      ["hal", "Where did you get this?", "wide"],
+      ["perkins", "I found it."],
+      ["hal", "Sure you did. Pearson will print it. He prints everything."],
+      ["~", "The story goes out to four hundred papers. Two policemen quit. Alderman Pope says he has never heard of the Klan."],
+      ["jarvis", "They are searching people's houses now. Be careful."],
     ],
     choices: [{ then: "leaks" }],
   },
@@ -376,93 +378,184 @@ export const nodes = {
     where: "Georgia State Capitol",
     lines: (s) => [
       ["duke", "Sit down, Mr. Perkins.", "wide"],
-      ["duke", "I've had rumors for a year. This has names in it. Dates."],
+      ["duke", "I have heard rumors for a year. This has names. And dates."],
       ...(s.has("witnessItem")
         ? [
-            ["duke", "You saw this yourself? You'd say so in front of a grand jury?"],
+            ["duke", "You saw this yourself? You would say so in court?"],
             ["perkins", "I would."],
-            ["~", "Three men are indicted. In Georgia, in 1946, that almost never happened."],
+            ["~", "Three men are charged. In Georgia, in 1946, that almost never happened."],
           ]
         : [
-            ["duke", "This shows they planned it in that hall. That helps me with the charter."],
+            ["duke", "This shows they planned it in that hall. That helps me tear up their charter."],
           ]),
-      ["jarvis", "Somebody at the Capitol talks. They'll be looking for you."],
+      ["jarvis", "Someone at the Capitol talks. They will be looking for you."],
     ],
     choices: [{ then: "leaks" }],
   },
 
   locked: {
     set: "here",
-    lines: (s) => [["jarvis", s.lockReason || "You don't have anything they can use."]],
+    lines: (s) => [["jarvis", s.lockReason || "You do not have what they need yet."]],
     choices: [{ then: "leaks" }],
+  },
+
+  vote_intro: {
+    set: "congress",
+    where: "Washington, D.C. 1919",
+    lines: [
+      ["jarvis", "Can you hear me? You are outside Congress.", "crane"],
+      ["jarvis", "It is 1919. These women want the vote."],
+      ["jarvis", "A bill inside is about to pass. That bill would stop women from voting."],
+      ["jarvis", "Get inside. Talk the men into voting no."],
+      ["jarvis", "If the bill dies, women can get the vote. Then you have saved the world."],
+      ["perkins", "How do I get in?"],
+      ["jarvis", "Guards are at the front door. Walk wide around the left side and sneak in. Or talk to a guard. You can also pay him to look away."],
+    ],
+    choices: [{ then: "plaza" }],
+  },
+
+  vote_gate: {
+    set: "steps",
+    where: "The front steps",
+    lines: [
+      ["guard", "Stop. No one goes in.", "wide"],
+      ["guard", "They are voting right now. Move along."],
+    ],
+    choices: [
+      { label: "Say you have a message", say: "I have a message for a congressman. It cannot wait.", do: (s) => s.set("finesse"), go: "vote_finesse" },
+      { label: "Offer him money", say: "Look away for one minute. This is for you.", do: (s) => s.set("bribe"), go: "vote_bribe" },
+      { label: "Step back", say: "All right.", then: "plaza" },
+    ],
+  },
+
+  vote_finesse: {
+    set: "steps",
+    lines: [
+      ["guard", "A message. Fine. Be quick."],
+    ],
+    choices: [{ go: "vote_chamber" }],
+  },
+
+  vote_bribe: {
+    set: "steps",
+    lines: [
+      ["~", "He looks at the money. Then he looks at the door."],
+      ["guard", "I did not see you. Go."],
+    ],
+    choices: [{ go: "vote_chamber" }],
+  },
+
+  vote_snuck: {
+    set: "side",
+    where: "The side door",
+    lines: [
+      ["~", "The side door is open a little. No one is looking."],
+      ["jarvis", "You are in. Find the room where they are voting."],
+    ],
+    choices: [{ go: "vote_chamber" }],
+  },
+
+  vote_chamber: {
+    set: "chamber",
+    where: "Inside Congress",
+    lines: [
+      ["speaker", "The bill is on the table. We vote today.", "wide"],
+      ["speaker", "Who let you in?"],
+      ["perkins", "I came to ask you to stop this bill."],
+      ["speaker", "Why should we?"],
+    ],
+    choices: [
+      { label: "Women work and pay. They should vote.", say: "Women work. Women pay. They should get a vote too.", do: (s) => s.set("voteWon"), go: "vote_won" },
+      { label: "This bill shuts out half the country", say: "If this bill passes, half the country stays shut out.", do: (s) => s.set("voteWon"), go: "vote_won" },
+      { label: "Say you do not care", say: "I do not really care. Do what you want.", do: (s) => s.set("voteLost"), go: "vote_lost" },
+    ],
+  },
+
+  vote_won: {
+    set: "chamber",
+    lines: [
+      ["speaker", "All right. We will vote the bill down."],
+      ["~", "The bill dies. Women can get the vote."],
+      ["jarvis", "You did it. You saved the world."],
+    ],
+    choices: [{ finish: true }],
+  },
+
+  vote_lost: {
+    set: "chamber",
+    lines: [
+      ["speaker", "Then we are done. The bill passes."],
+      ["jarvis", "The bill passed. Women stay shut out. The world is not saved."],
+    ],
+    choices: [{ finish: true }],
   },
 };
 
 function nightOf(s) {
-  if (s.has("burned")) return "Thomas Reid burned. The KKCars did the throwing. You did the watching, which is a hell of a thing to be good at.";
-  if (s.has("saved")) return "You pulled Thomas Reid off the fire with his shirt still smoking. He lived. The hoods have your face now, and they are not the forgiving kind.";
-  if (s.has("defended")) return "Reid's neighbors met the KKCars with shotguns, and the night riders remembered a pot they'd left on the stove. Nobody burned. The fence has opinions.";
-  if (s.has("warned")) return "The Reids slept in town. The KKCars shot the windows out of an empty house, because the gasoline had already been paid for.";
-  if (s.has("intervened")) return "You got between Thomas Reid and the belt. He ran. They still built the fire. It had to settle for lumber.";
-  if (s.has("horn")) return "Your fake alarm sent the KKCars home before the encore. Reid lived with a broken arm and a permanent hatred of car horns.";
-  if (s.has("fightLost")) return "You swung on them, they kicked your teeth in, and Reid's family made the trees while you were busy being the floor.";
-  if (s.has("skipped")) return "You stayed home. They beat Thomas Reid in his own yard anyway, and eleven of his neighbors scratched their names off the rolls before the week was out.";
-  if (s.has("rode")) return "You rode out with the KKCars and the night ended with Thomas Reid in a hospital bed for nine days. He lived. He will not be thanking you for the company.";
-  return "Thomas Reid took the beating you didn't show up to stop. By Monday his neighbors had taken their names off the voter rolls like the pencil had a gun.";
+  if (s.has("burned")) return "Thomas Reid burned. The KKCars threw him in. You watched.";
+  if (s.has("saved")) return "You pulled Thomas Reid off the fire. His shirt was still smoking. He lived. The men in the hoods saw your face.";
+  if (s.has("defended")) return "Reid's neighbors met the KKCars with shotguns. No one burned. The night riders left.";
+  if (s.has("warned")) return "The Reids slept in town. The KKCars shot the windows out of an empty house.";
+  if (s.has("intervened")) return "You got between Thomas Reid and the belt. He ran. They still built the fire, but he was gone.";
+  if (s.has("horn")) return "Your fake alarm sent the KKCars home. Reid lived. His arm was broken.";
+  if (s.has("fightLost")) return "You swung at them. They knocked you down. Reid's family got into the trees while they were busy with you.";
+  if (s.has("skipped")) return "You stayed home. They beat Thomas Reid in his yard anyway. Eleven neighbors took their names off the voter list.";
+  if (s.has("rode")) return "You rode with the KKCars. Thomas Reid spent nine days in the hospital. He lived.";
+  return "Thomas Reid took the beating. You were not there to stop it. By Monday his neighbors had taken their names off the voter list.";
 }
 
 function paperwork(s) {
   const bits = [];
-  if (s.has("leakSuperman")) bits.push("Superman's writers got the passwords and turned the Klan into a radio joke for children, which stung worse than a brick");
-  if (s.has("leakPearson")) bits.push("Drew Pearson printed the names, and two cops resigned into a retirement so quiet you could hear the badge hit the desk");
+  if (s.has("leakSuperman")) bits.push("The Superman writers got the passwords and made the Klan a joke on the radio");
+  if (s.has("leakPearson")) bits.push("Drew Pearson printed the names, and two policemen quit");
   if (s.has("leakDuke")) bits.push(s.has("witnessItem")
-    ? "Dan Duke walked your eyewitness notes into a courthouse that usually looks the other way, and three of them got indicted, which in Georgia in 1946 is basically witchcraft"
-    : "Dan Duke used your notes to rip up the charter, and they reincorporated under a new name like a drunk switching bars");
+    ? "Dan Duke took your notes to court, and three of them were charged. That almost never happened in Georgia in 1946"
+    : "Dan Duke used your notes to tear up their charter. They came back under a new name");
   let line;
   if (!bits.length) {
     line = s.has("exact")
-      ? "The information went nowhere. The passwords sat on your shirt cuff until the first wash. The Klan survived a load of laundry. No radio show, no names in the paper, no indictment."
-      : "The information went nowhere. You kept it in your head, which is a filing cabinet with a drinking problem. No radio show, no names in the paper, no indictment.";
+      ? "You wrote the passwords down, but you never gave them to anyone. No radio show. No names in the paper. No charges."
+      : "You kept what you knew to yourself. No radio show. No names in the paper. No charges.";
   } else line = "What you did with it: " + bits.join(". ") + ".";
-  if (s.has("calledPolice")) line += " You also called the police. The desk sergeant passed it straight to the Klan, because this town is a closed loop with a badge on it.";
+  if (s.has("calledPolice")) line += " You also called the police. The man at the desk told the Klan.";
   return line;
 }
 
 function jarvisNote(s, exposed, leaks) {
-  if (exposed) return "Jarvis yanked you out with about ten minutes left and logged it as 'pulse retained, dignity optional.' John Perkins is gone by morning. The green Ford is not. The keys are still under the mat, which is how a Klansman ends up driving your car to the drugstore.";
-  if (s.has("burned") && leaks === 3) return "Jarvis, afterwards: 'You archived the crime and mailed the copies. The man was not a copy.' Then he asked if you wanted the car detailed.";
-  if (s.has("burned") && !leaks) return "Jarvis, afterwards: 'Noted. You attended.' The earpiece went cold. He did not say goodbye.";
-  if (s.has("saved") && !leaks) return "Jarvis, afterwards: 'Four minutes of courage, then you went quiet. Most statues manage the same career.'";
-  if (s.has("saved") && leaks === 3) return "Jarvis, afterwards: 'Acceptable. You took a man off a fire and then took the Klan's secrets off the Klan. Both were the job. Try not to look shocked.'";
-  return "Jarvis filed the night under miscellaneous and took a point off for the way you drive. His scale only goes to six. He will not discuss why.";
+  if (exposed) return "Jarvis pulled you out. John Perkins is gone by morning. The green Ford is still there. The keys are still under the mat.";
+  if (s.has("burned") && leaks === 3) return "Jarvis says you wrote the crime down and sent it out. The man was not a piece of paper.";
+  if (s.has("burned") && !leaks) return "Jarvis says you were there. Then he goes quiet. He does not say goodbye.";
+  if (s.has("saved") && !leaks) return "Jarvis says you were brave for a few minutes. Then you went quiet.";
+  if (s.has("saved") && leaks === 3) return "Jarvis says you pulled a man off a fire, and you took the Klan's secrets. Both were the job.";
+  return "Jarvis files the night away. He takes a point off for the way you drive.";
 }
 
 export function buildEnding(s, exposed) {
   const leaks = ["leakSuperman", "leakPearson", "leakDuke"].filter((f) => s.has(f)).length;
   const helped = s.has("warned") || s.has("intervened") || s.has("horn") || s.has("saved") || s.has("defended");
   let title;
-  if (exposed) title = "Yanked";
-  else if (s.has("burned")) title = "You Let It";
-  else if (s.has("saved") && !leaks) title = "Saved Him, Told No One";
-  else if (!leaks) title = "Saw It, Swallowed It";
+  if (exposed) title = "Pulled Out";
+  else if (s.has("burned")) title = "You Let It Happen";
+  else if (s.has("saved") && !leaks) title = "You Saved Him. You Told No One.";
+  else if (!leaks) title = "You Saw It. You Said Nothing.";
   else if (leaks === 3) title = "Everybody Heard";
-  else title = "Half a Confession";
+  else title = "You Told Some of It";
   const verdict = [nightOf(s), paperwork(s), jarvisNote(s, exposed, leaks)].join(" ");
   const yours = [];
   if (s.has("burned")) yours.push("Thomas Reid burned. The KKCars threw him in. You watched.");
-  else if (s.has("saved")) yours.push("You hauled Thomas Reid off the fire. Mae and the kids made the trees.");
-  else if (s.has("defended")) yours.push("Twenty neighbors, a fence, and some shotguns. The KKCars found somewhere else to be.");
-  else if (s.has("warned")) yours.push("The Reids slept at a cousin's. The house lost its windows anyway.");
-  else if (s.has("fightLost")) yours.push("You picked a fight with the whole yard and became the distraction. Reid's family ran.");
-  else if (s.has("skipped")) yours.push("You stayed in. They did not. Reid caught the beating, and the voter rolls got shorter.");
-  else if (s.has("rode")) yours.push("You rode with them. Reid spent nine days in Grady Hospital and lived.");
-  else yours.push("Reid took the beating. His neighbors took their names off the rolls.");
-  if (s.has("calledPolice")) yours.push("Your phone call to the police was read back to you by the Klan.");
-  if (s.has("leakSuperman")) yours.push("The passwords went to the Superman show. Children laughed the Klan out of the schoolyard.");
-  if (s.has("leakPearson")) yours.push("The names went to Drew Pearson. Two policemen quit rather than see themselves in print.");
-  if (s.has("leakDuke")) yours.push(s.has("witnessItem") ? "Your eyewitness notes got three of them indicted. Georgia almost never did that." : "Dan Duke used your notes to kill the charter. They came back under a new letterhead.");
-  if (!leaks) yours.push("You leaked nothing. The cuff, the notebook, the whole night: private property.");
-  if (exposed) yours.push("John Perkins left town before breakfast. The Ford stayed, keys under the mat, like a tip.");
+  else if (s.has("saved")) yours.push("You pulled Thomas Reid off the fire. Mae and the kids got into the trees.");
+  else if (s.has("defended")) yours.push("Twenty neighbors stood on the fence with shotguns. The KKCars left.");
+  else if (s.has("warned")) yours.push("The Reids slept at a cousin's house. The house still lost its windows.");
+  else if (s.has("fightLost")) yours.push("You fought them and went down. Reid's family ran while they were busy with you.");
+  else if (s.has("skipped")) yours.push("You stayed in. They did not. Reid was beaten, and the voter list got shorter.");
+  else if (s.has("rode")) yours.push("You rode with them. Reid spent nine days in the hospital and lived.");
+  else yours.push("Reid took the beating. His neighbors took their names off the voter list.");
+  if (s.has("calledPolice")) yours.push("You called the police. The Klan heard the call.");
+  if (s.has("leakSuperman")) yours.push("The passwords went to the Superman show. Kids laughed at the Klan.");
+  if (s.has("leakPearson")) yours.push("The names went to the paper. Two policemen quit.");
+  if (s.has("leakDuke")) yours.push(s.has("witnessItem") ? "Your notes got three of them charged. That almost never happened." : "Dan Duke used your notes to kill their charter. They came back under a new name.");
+  if (!leaks) yours.push("You told no one what you learned.");
+  if (exposed) yours.push("John Perkins left town. The Ford stayed. The keys were still under the mat.");
   const drift = !s.has("leakSuperman") ? "major" : helped || (s.has("leakDuke") && s.has("witnessItem")) ? "minor" : "none";
   return { title, verdict, drift, yours, history: HISTORY };
 }

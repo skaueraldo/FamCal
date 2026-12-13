@@ -131,6 +131,7 @@ function playerLook() {
     skin: skin.color, hair: hair.color, build: LOOK.build, hairStyle: LOOK.hair,
   };
 }
+let wearRobe = false;
 function dressPlayer() {
   const prev = player.model;
   const pos = prev.root.position.clone();
@@ -138,12 +139,17 @@ function dressPlayer() {
   const vis = prev.root.visible;
   scene.remove(prev.root);
   prev.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-  player.model = makeHuman(playerLook());
+  player.model = makeHuman({ ...playerLook(), robe: wearRobe });
   player.model.root.position.copy(pos);
   player.model.root.rotation.y = rot;
   player.model.root.visible = vis;
   player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   scene.add(player.model.root);
+}
+function setRobe(on) {
+  if (wearRobe === on) return;
+  wearRobe = on;
+  dressPlayer();
 }
 
 const portraitCanvas = document.createElement("canvas");
@@ -347,7 +353,10 @@ const cinema = createCinema({
   onThen: (id) => setStage(id),
   onExposed: () => finish(true),
   markEnding: () => { endingNow = true; },
-  onFinish: () => finish(false),
+  onFinish: () => {
+    if (S.has("voteWon") || S.has("voteLost")) finishVote(S.has("voteWon"));
+    else finish(false);
+  },
   onEnd: () => {
     restoreFov(camera);
     player.model.root.visible = !player.car;
@@ -398,10 +407,13 @@ function setStage(id) {
   ui.setTimer(null);
   ui.detect(null);
   ui.setHealth(null);
+  const vote = id === "plaza";
+  const klan = !vote && id !== "free";
+  setRobe(klan);
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
-  ui.setMission(id === "free" ? stage.title : "Infiltrate the KKK", stage.objective);
+  ui.setMission(id === "free" ? stage.title : vote ? "Save the World" : "Get into the KKK", stage.objective);
   audio.sfx("item");
 }
 const dist2 = (p) => {
@@ -416,10 +428,55 @@ function teleport(x, z, heading = 0) {
   camYaw = heading;
 }
 
+function voteSign() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 180;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f4efe2";
+  x.fillRect(0, 0, 512, 180);
+  x.strokeStyle = "#6a1a2a";
+  x.lineWidth = 12;
+  x.strokeRect(8, 8, 496, 164);
+  x.fillStyle = "#6a1a2a";
+  x.font = "bold 46px Georgia, serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillText("VOTES FOR WOMEN", 256, 94);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.46), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+  mesh.position.set(0.02, 1.22, 0.28);
+  return mesh;
+}
+function rallyCrowd() {
+  const c = LM.congress;
+  const dresses = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x5a3a4a, 0x4a3a2a];
+  const skins = [0xe6c0a0, 0xc89f7d, 0xd9b08c, 0x8d5f3e, 0x6e4a30, 0x5c3a24];
+  const women = [];
+  for (let i = 0; i < 14; i++) {
+    const a = -1.15 + (i / 13) * 2.3;
+    const m = makeHuman({
+      skirt: true,
+      hat: i % 5 === 0,
+      hatColor: 0x2a2a2a,
+      hairStyle: "rolls",
+      coat: dresses[i % dresses.length],
+      skin: skins[i % skins.length],
+      hair: i % 2 ? 0x3a2a1a : 0x6a5a48,
+    });
+    m.root.position.set(c.x + Math.sin(a) * (7 + (i % 3) * 2.5), 0, c.z - 36 - (i % 2) * 1.8);
+    m.body.add(voteSign());
+    scene.add(m.root);
+    women.push(m);
+  }
+  return women;
+}
+
 const stages = {
   recruit: () => ({
     title: "The Recruiter",
-    objective: ["Get inside without raising suspicion.", "Find Coy Barnett at the *Dixie Barber Shop*.", "Your car is the green Ford at the curb. *E* to get in."],
+    objective: ["Get in. Do not make them suspicious.", "Find Coy Barnett at the *Dixie Barber Shop*.", "The green Ford is your car. Press *E* to get in."],
     markers: [{ pos: LM.barber, r: 4, onEnter: () => openDialogue("k_recruit") }],
   }),
 
@@ -438,8 +495,22 @@ const stages = {
     }
     return {
       title: "Stone Mountain",
-      objective: ["Take the *county road* east out of town until you see the fire."],
-      markers: [{ pos: LM.rally, r: 12, onEnter: () => openDialogue("k_mountain") }],
+      objective: ["Drive east on the *county road*.", "Park at the end and get out.", "Walk the short path through the trees to the fire."],
+      markers: [{
+        pos: LM.cross,
+        r: 9,
+        onEnter: () => {
+          if (player.car) {
+            const now = performance.now();
+            if (now - (stage.told || 0) > 4000) {
+              stage.told = now;
+              ui.toast("Get out. Walk the short path.");
+            }
+            return false;
+          }
+          openDialogue("k_mountain");
+        },
+      }],
       update: () => crowd.forEach((m, i) => { m.body.rotation.z = Math.sin(gameTime * 2.5 + i) * 0.03; }),
       cleanup: () => { crowd.forEach((m) => scene.remove(m.root)); removeFire(fire); },
     };
@@ -465,7 +536,7 @@ const stages = {
     if (blackSkin()) guards.forEach((g) => { g.range = 18; g.half = 0.72; g.cone.scale.set(18 / 13, 1, 18 / 13); });
     return {
       title: "The Book",
-      objective: ["The ledger's in *Dewey's car*. Stand at the door and hold *E* to copy it.", "Keep out of the lanterns.", "Changed your mind? The *back door* takes you inside."],
+      objective: ["The book is in *Dewey's car*. Stand at the door and hold *E* to copy it.", "Stay out of the light.", "Changed your mind? The *back door* takes you back inside."],
       markers: [
         { pos: { x: LM.lotCar.x - 2.6, z: LM.lotCar.z }, r: 2.2, quiet: true },
         { pos: { x: c.x - 20, z: c.z + 0.5 }, r: 1.8, onEnter: () => openDialogue("k_order") },
@@ -485,7 +556,7 @@ const stages = {
           ui.prompt("Copying names...");
         } else {
           ui.progress(near && hold > 0 ? hold : null);
-          ui.prompt(near ? "Hold E to copy the roster" : null);
+          ui.prompt(near ? "Hold E to copy the names" : null);
         }
         if (sus >= 1) {
           done = true;
@@ -510,7 +581,7 @@ const stages = {
     let t = 180;
     return {
       title: "Thursday Night",
-      objective: ["The *Reid place* is at the end of the *south county road*.", "Get there before it's light."],
+      objective: ["The *Reid place* is at the end of the *south road*.", "Get there before the sun comes up."],
       markers: [{ pos: LM.farm, r: 12, onEnter: () => { if (t <= 0) { S.set("late"); S.add(-10); } openDialogue("k_warn"); } }],
       update(dt) {
         t -= dt;
@@ -521,7 +592,7 @@ const stages = {
 
   police: () => ({
     title: "Thursday Night",
-    objective: ["There's a *payphone* on Peachtree."],
+    objective: ["There is a *payphone* on Peachtree."],
     markers: [{ pos: LM.phone, r: 3, onEnter: () => openDialogue("k_police") }],
   }),
 
@@ -545,7 +616,7 @@ const stages = {
     });
     return {
       title: "Friday",
-      objective: ["Drive with the *KKCars* to the bonfire.", "Stay on the *south county road*. They follow you."],
+      objective: ["Drive with the *KKCars* to the bonfire.", "Stay on the *south road*. They follow you."],
       markers: [{ pos: LM.farm, r: 14, onEnter: () => { if (player.car !== lead) return false; openDialogue("k_ride"); } }],
       update(dt) {
         const last = trail.pts[trail.pts.length - 1];
@@ -568,7 +639,7 @@ const stages = {
         const out = player.car !== lead;
         if (out !== this.out) {
           this.out = out;
-          ui.setMission("Friday", out ? ["Get back in. The *KKCars* are waiting on you."] : this.objective);
+          ui.setMission("Friday night", out ? ["Get back in. The *KKCars* are waiting."] : this.objective);
         }
       },
       cleanup: () => {
@@ -590,7 +661,7 @@ const stages = {
     let over = false;
     return {
       title: "The Yard",
-      objective: ["Keep them busy until Reid's family is in the trees.", "*F* or left click to swing."],
+      objective: ["Keep them busy until the family gets into the trees.", "Press *F* or click to swing."],
       markers: [],
       update(dt) {
         const rp = reid.root.position;
@@ -638,9 +709,9 @@ const stages = {
         },
       });
     };
-    drop("leakSuperman", LM.radio, "*Western Union*: wire the passwords to the Superman writers in New York", () => S.items.includes("ritual"), "The radio people want the oath and the passwords. You don't have them.", "leak_superman", 10);
-    drop("leakPearson", LM.paper, "*The Daily Ledger*: Drew Pearson's man takes names", () => S.items.includes("roster"), "Pearson's man wants names. You never got into that book.", "leak_pearson", 15);
-    drop("leakDuke", LM.capitol, "*The Capitol*: Dan Duke in the attorney general's office", () => S.items.includes("raid") || S.items.includes("witness"), "Duke won't see you without something solid. Plans for a night ride, or what you saw at one.", "leak_duke", 20);
+    drop("leakSuperman", LM.radio, "*Western Union*: send the passwords to the Superman show", () => S.items.includes("ritual"), "The radio people want the oath and the passwords. You do not have them.", "leak_superman", 10);
+    drop("leakPearson", LM.paper, "*The paper*: give the names to Drew Pearson's man", () => S.items.includes("roster"), "He wants names. You never got the book.", "leak_pearson", 15);
+    drop("leakDuke", LM.capitol, "*The Capitol*: take what you know to Dan Duke", () => S.items.includes("raid") || S.items.includes("witness"), "Duke needs something solid. The Friday plan, or what you saw.", "leak_duke", 20);
     markers.push({ pos: LM.portal, r: 5, color: 0x7fb8c9, onEnter: () => finish(false) });
     const leaksDone = ["leakSuperman", "leakPearson", "leakDuke"].filter((f) => S.has(f)).length;
     const hunters = [];
@@ -664,8 +735,8 @@ const stages = {
       title: "Get It Out",
       objective: [
         ...lines,
-        "When you're done, Jarvis can pull you out from the *park* in the northwest corner.",
-        leaksDone ? `*${leaksDone > 1 ? leaksDone + " cars are" : "A car is"} out looking for you.* Don't let them box you in.` : "Every leak puts them closer to you.",
+        "When you are done, Jarvis can pull you out at the *park* in the northwest.",
+        leaksDone ? `*${leaksDone > 1 ? leaksDone + " cars are" : "A car is"} looking for you.* Do not let them trap you.` : "Every time you tell someone, they get closer.",
       ],
       markers,
       hunters,
@@ -688,7 +759,7 @@ const stages = {
           car.catchT = d < 7 ? car.catchT + dt : Math.max(0, car.catchT - dt * 0.5);
           if (car.catchT > 2.2) {
             car.catchT = 0;
-            ui.toast("They ran you off the road", "down");
+            ui.toast("They ran you off the road.", "down");
             S.add(-20);
             if (player.car) player.car.speed = 0;
             const a = rand() * Math.PI * 2;
@@ -705,9 +776,66 @@ const stages = {
 
   free: () => ({
     title: "Atlanta, 1946",
-    objective: ["Drive around. *Esc* for the menu."],
+    objective: ["Drive around. Press *Esc* for the menu."],
     markers: [],
   }),
+
+  plaza: () => {
+    const women = rallyCrowd();
+    const door = LM.congressDoor;
+    const face = Math.PI;
+    const guards = [
+      new Guard(scene, [{ x: door.x - 5, z: door.z }, { x: door.x - 5, z: door.z }], face),
+      new Guard(scene, [{ x: door.x + 5, z: door.z }, { x: door.x + 5, z: door.z }], face),
+    ];
+    guards.forEach((g) => { g.range = 12; g.cone.scale.set(12 / 13, 1, 12 / 13); });
+    let told = 0;
+    return {
+      title: "Save the World",
+      objective: [
+        "Women are outside. The bill is inside.",
+        "Sneak in on the *left side* path.",
+        "Or walk up to a guard. Talk your way in, or pay him.",
+      ],
+      markers: [
+        {
+          pos: door,
+          r: 3.2,
+          onEnter: () => openDialogue("vote_gate"),
+        },
+        {
+          pos: LM.congressSide,
+          r: 2.6,
+          onEnter: () => {
+            if (guards.some((g) => g.sees(player.pos))) {
+              const now = performance.now();
+              if (now - told > 3500) {
+                told = now;
+                ui.toast("A guard can see you. Walk wide.");
+              }
+              return false;
+            }
+            openDialogue("vote_snuck");
+          },
+        },
+      ],
+      guards,
+      update(dt) {
+        guards.forEach((g) => g.update(dt));
+        const seen = !player.car && guards.some((g) => g.sees(player.pos));
+        ui.detect(seen ? 0.45 : 0);
+        women.forEach((m, i) => {
+          m.body.position.y = Math.sin(gameTime * 1.6 + i) * 0.03;
+          if (m.armR) m.armR.rotation.x = -0.4 + Math.sin(gameTime * 2 + i) * 0.08;
+        });
+      },
+      cleanup: () => {
+        guards.forEach((g) => g.remove(scene));
+        women.forEach((m) => scene.remove(m.root));
+        ui.detect(null);
+      },
+    };
+  },
 };
 
 // ---------- cars ----------
@@ -1157,7 +1285,7 @@ function startScreen() {
       h("div", { class: "tag" }, "Change history how you like."),
       h("div", { class: "tabs" },
         h("button", { class: "tab" + (menuTab === "missions" ? " on" : ""), onclick: () => { menuTab = "missions"; startScreen(); } }, "Missions"),
-        h("button", { class: "tab" + (menuTab === "look" ? " on" : ""), onclick: () => { menuTab = "look"; startScreen(); } }, "Appereance")),
+        h("button", { class: "tab" + (menuTab === "look" ? " on" : ""), onclick: () => { menuTab = "look"; startScreen(); } }, "Appearance")),
       menuTab === "look"
         ? h("div", { class: "look" },
           h("div", { class: "portrait", id: "portrait-slot" }),
@@ -1169,9 +1297,14 @@ function startScreen() {
             h("div", { class: "field-label" }, "Hair"),
             chips(HAIR_STYLES, "hair"),
             swatch(HAIR_COLORS, "hairColor")))
-        : h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
-          h("span", { class: "m-name" }, "Infiltrate the KKK"),
-          h("span", { class: "m-place" }, "Atlanta, 1946"))));
+        : h("div", {},
+          h("button", { class: "mission-row", id: "open-klan", onclick: missionScreen },
+            h("span", { class: "m-name" }, "Get into the KKK"),
+            h("span", { class: "m-place" }, "Atlanta, 1946")),
+          h("button", { class: "mission-row", id: "open-vote", onclick: voteScreen },
+            h("span", { class: "m-name" }, "Save the World"),
+            h("span", { class: "m-place" }, "Washington, 1919")))
+    ));
   if (menuTab === "look") mountPortrait();
 }
 
@@ -1180,12 +1313,24 @@ function missionScreen() {
     h("div", { class: "screen" },
       h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Atlanta, Georgia. 1946"),
-      h("h2", {}, "Infiltrate the KKK"),
-      h("p", { class: "brief" }, "Your main goal is to infiltrate the KKK without raising suspicion, and rescue the captives from getting burned. You're John Perkins, an insurance man nobody looks at twice."),
-      h("div", { class: "note" }, "This story has racist violence in it: a cross burning, and a man thrown on the fire if you don't stop it. Slurs are left out. Built on real events, with some people and details made up."),
-      blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "The difficulty is harder in this mission if you're wearing a black skin.") : null,
+      h("h2", {}, "Get into the KKK"),
+      h("p", { class: "brief" }, "Your job is to get into the KKK. Do not make them suspicious. Save the people they want to burn. You are John Perkins. You sell insurance. People do not look at you twice."),
+      h("div", { class: "note" }, "This story has racist violence in it. A cross is burned. A man can be thrown on the fire if you do not stop it. No slurs. Some of it is real. Some people are made up."),
+      blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "This mission is harder if you picked black skin.") : null,
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
+}
+
+function voteScreen() {
+  ui.overlay(
+    h("div", { class: "screen" },
+      h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
+      h("div", { class: "eyebrow" }, "Washington, D.C. 1919"),
+      h("h2", {}, "Save the World"),
+      h("p", { class: "brief" }, "You land outside Congress. Women are there. They want the vote. A bill inside would stop that. Get in. Talk the men into voting no. If the bill dies, you saved the world."),
+      h("div", { class: "note" }, "You can sneak around the left side. You can talk your way in. You can pay a guard. Then you have to convince the men inside."),
+      ui.controlsList(),
+      h("button", { class: "btn primary", id: "start-vote", onclick: beginVote }, "Begin")));
 }
 
 function begin() {
@@ -1201,9 +1346,27 @@ function begin() {
   ui.overlay();
   ui.hideHud(false);
   audio.unlock();
+  audio.crowd(false);
   audio.music("klan");
+  setRobe(true);
   lockPointer();
   openDialogue("intro");
+}
+
+function beginVote() {
+  started = true;
+  missionKills = 0;
+  combo = 0;
+  comboT = 0;
+  routeCache = null;
+  ui.overlay();
+  ui.hideHud(false);
+  audio.unlock();
+  audio.music("suffrage");
+  audio.crowd(true);
+  setRobe(false);
+  lockPointer();
+  openDialogue("vote_intro");
 }
 
 function pause() {
@@ -1251,7 +1414,7 @@ function finish(exposed) {
   audio.setIntensity(0);
   audio.engine(null);
   audio.sfx(end.drift === "major" ? "drift" : "ending");
-  const label = { none: "History barely noticed you.", minor: "History winced and kept its appointment.", major: "History went off and did something else." }[end.drift];
+  const label = { none: "History stayed the same.", minor: "History changed a little.", major: "History changed a lot." }[end.drift];
   const li = (t) => h("li", {}, ...ui.fmt(t));
   ui.overlay(
     h("div", { class: "screen" },
@@ -1259,10 +1422,30 @@ function finish(exposed) {
       h("h2", {}, end.title),
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, end.verdict),
       h("div", { class: "compare" },
-        h("div", { class: "col yours" }, h("h3", {}, "Your night"), h("ul", {}, end.yours.map(li))),
-        h("div", { class: "col history" }, h("h3", {}, "The year itself"), h("ul", {}, end.history.map(li)))),
+        h("div", { class: "col yours" }, h("h3", {}, "What you did"), h("ul", {}, end.yours.map(li))),
+        h("div", { class: "col history" }, h("h3", {}, "What really happened"), h("ul", {}, end.history.map(li)))),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again"),
       h("button", { class: "btn", onclick: freeRoam }, "Keep driving around")));
+}
+
+function finishVote(won) {
+  if (ended) return;
+  ended = true;
+  pauseMenu = false;
+  paused = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  audio.crowd(false);
+  audio.setIntensity(0);
+  audio.engine(null);
+  audio.sfx(won ? "item" : "down");
+  ui.overlay(
+    h("div", { class: "screen" },
+      h("div", { class: `drift ${won ? "minor" : "major"}` }, won ? "You saved the world." : "The bill passed."),
+      h("h2", {}, won ? "The bill is dead." : "Women stay shut out."),
+      h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, won
+        ? "The men voted no. The bill that would stop women from voting is dead. Women can get the vote. You saved the world."
+        : "You told them you did not care. They passed the bill. Women stay shut out. The world is not saved."),
+      h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
 }
 
 function freeRoam() {

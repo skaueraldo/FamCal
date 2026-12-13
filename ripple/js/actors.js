@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -35,6 +35,7 @@ const irisMat = new THREE.MeshPhongMaterial({ color: 0x3a2a1c, shininess: 30, sp
 
 export function makeHuman(opts = {}) {
   const { coat = 0x3a3a40, pants = 0x24252a, skin = 0xc89f7d, hat = true, hatColor = 0x2a2a2a, skirt = false } = opts;
+  const robed = !!opts.robe;
   const { tieColor = skirt ? coat : 0x5a2a24, hair = 0x2a1f16, hairStyle } = opts;
   const base = SHAPE[opts.build] || SHAPE.average;
   const shape = skirt
@@ -43,8 +44,10 @@ export function makeHuman(opts = {}) {
   const style = hairStyle === "bald" ? "bald" : (hairStyle || (skirt ? "rolls" : "short"));
   const skinM = skinMat(skin);
   const darker = skinMat(shade(skin, 0.9));
-  const coatM = lam(coat);
-  const pantsM = lam(pants);
+  const cloth = robed ? 0xe9e4d8 : coat;
+  const coatM = lam(cloth);
+  const pantsM = lam(robed ? 0xe9e4d8 : pants);
+  const handM = robed ? lam(0xe9e4d8) : skinM;
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -57,12 +60,25 @@ export function makeHuman(opts = {}) {
     [0.112, 0.110], [0.110, 0.160], [0.096, 0.190],
     [0.055, 0.210], [0.012, 0.222],
   ].map(([r, y]) => new THREE.Vector2(r, y));
+  if (robed) {
+    const white = lam(0xe9e4d8);
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.64, 10), white);
+    hood.position.y = 0.22;
+    const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.36, 10), white);
+    cowl.position.y = -0.04;
+    const eyeMat = lam(0x111111);
+    const e1 = box(0.062, 0.03, 0.03, eyeMat);
+    e1.position.set(-0.062, 0.07, 0.155);
+    const e2 = e1.clone();
+    e2.position.x = 0.062;
+    head.add(hood, cowl, e1, e2);
+  }
   const skull = new THREE.Mesh(new THREE.LatheGeometry(profile, 10), skinM);
   skull.scale.set(1.15, 1.02, 0.92);
-  head.add(skull);
+  if (!robed) head.add(skull);
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.05, 0.028), darker);
   nose.position.set(0, 0.10, 0.096);
-  head.add(nose);
+  if (!robed) head.add(nose);
   const pupil = lam(0x12100e);
   for (const s of [-1, 1]) {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10), eyeWhite);
@@ -77,7 +93,7 @@ export function makeHuman(opts = {}) {
     brow.position.set(s * 0.04, 0.154, 0.098);
     const ear = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.05, 0.028), darker);
     ear.position.set(s * 0.128, 0.11, 0);
-    head.add(eye, iris, dot, brow, ear);
+    if (!robed) head.add(eye, iris, dot, brow, ear);
   }
   const lipColor = new THREE.Color(skin).lerp(new THREE.Color(0xc48a86), 0.42).getHex();
   const lips = skinMat(lipColor);
@@ -92,11 +108,13 @@ export function makeHuman(opts = {}) {
   const crease = new THREE.Mesh(new THREE.CapsuleGeometry(0.0011, 0.032, 2, 6), skinMat(new THREE.Color(lipColor).multiplyScalar(0.78).getHex()));
   crease.rotation.z = Math.PI / 2;
   crease.position.set(0, 0.056, 0.106);
-  head.add(upper, lower, crease);
-  addHair(head, style, hair, hat);
-  if (hat) addHat(head, hatColor);
+  if (!robed) {
+    head.add(upper, lower, crease);
+    addHair(head, style, hair, hat);
+    if (hat) addHat(head, hatColor);
+  }
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.07, 12), darker);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.07, 12), robed ? lam(0xe9e4d8) : darker);
   neck.position.y = 1.49;
   body.add(neck);
 
@@ -112,13 +130,13 @@ export function makeHuman(opts = {}) {
   torso.position.y = 0.94;
   body.add(torso);
 
-  if (!skirt) {
+  if (!robed && !skirt) {
     const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.01), lam(opts.shirt || 0xe7e1d6));
     collar.position.set(0, 1.46, 0.045);
     const tie = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.008), lam(tieColor));
     tie.position.set(0, 1.35, 0.05);
     body.add(collar, tie);
-  } else {
+  } else if (!robed) {
     const sk = new THREE.Mesh(new THREE.CylinderGeometry(shape.waist, 0.22, 0.72, 18), coatM);
     sk.position.y = 0.68;
     body.add(sk);
@@ -133,9 +151,9 @@ export function makeHuman(opts = {}) {
     const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.18, 4, 8), coatM);
     fore.position.y = -0.40;
     const hand = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), skinM);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), handM);
     palm.scale.set(0.7, 1.05, 0.46);
-    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), skinM);
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), handM);
     thumb.position.set(-s * 0.018, 0.01, 0.014);
     hand.add(palm, thumb);
     hand.position.y = -0.54;
@@ -172,9 +190,18 @@ export function makeHuman(opts = {}) {
   };
   const legL = legOf(-1);
   const legR = legOf(1);
+  if (robed) {
+    torso.visible = false;
+    legL.visible = false;
+    legR.visible = false;
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.52, 1.55, 12), lam(0xe9e4d8));
+    robe.position.y = 0.78;
+    body.add(robe);
+    root.userData.robe = true;
+  }
 
   return {
-    root, body, head, armL, armR, legL, legR, phase: 0, punchT: 0,
+    root, body, head, armL, armR, legL, legR, phase: 0, punchT: 0, robe: robed,
     animate(dt, speed) {
       this.phase += dt * (2 + speed * 1.9);
       const a = Math.sin(this.phase) * Math.min(0.95, speed * 0.2);
@@ -555,6 +582,14 @@ export class Car {
     const f = this.forward();
     this.pos.addScaledVector(f, this.speed * dt);
     const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);
+    for (const b of carBlocks) {
+      if (this.pos.x < b.minX - BODY_R || this.pos.x > b.maxX + BODY_R) continue;
+      if (this.pos.z < b.minZ - BODY_R || this.pos.z > b.maxZ + BODY_R) continue;
+      const mid = (b.minX + b.maxX) / 2;
+      this.pos.x = this.pos.x < mid ? b.minX - BODY_R - 0.3 : b.maxX + BODY_R + 0.3;
+      if (Math.abs(this.speed) > 1) this.speed *= -0.15;
+      break;
+    }
     let impact = 0;
     if (push.hit) {
       const vx = Math.sin(this.heading) * this.speed;
@@ -843,9 +878,10 @@ export class Brawler {
 }
 
 export class Guard {
-  constructor(scene, points) {
-    this.model = makeHuman({ coat: 0x2a2620, hat: true });
+  constructor(scene, points, face = null) {
+    this.model = makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: true, hatColor: 0x1a1a1a });
     this.points = points;
+    this.face = face;
     this.i = 0;
     this.pos = new THREE.Vector3(points[0].x, 0.2, points[0].z);
     this.heading = 0;
@@ -878,6 +914,7 @@ export class Guard {
       this.pos.z += (dz / d) * speed * dt;
       this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), dt * 6);
     }
+    if (this.face != null && speed === 0) this.heading = this.face;
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = this.heading;
     this.model.animate(dt, speed);

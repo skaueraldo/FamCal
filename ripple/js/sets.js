@@ -36,7 +36,7 @@ export function kneel(m) {
 
 let interiors = null;
 function buildInteriors(scene) {
-  const g = { hall: new THREE.Group(), room: new THREE.Group() };
+  const g = { hall: new THREE.Group(), room: new THREE.Group(), chamber: new THREE.Group() };
   const room = (grp, o, w, d, h, wall, floor) => {
     const f = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), lam(floor));
     f.position.set(o.x, o.y - 0.1, o.z);
@@ -110,9 +110,64 @@ function buildInteriors(scene) {
   paperPile.position.set(R.x + 1.5, R.y + 0.78, R.z - 1.5);
   g.room.add(bed, frame, desk, lamp, shadeM, radio, window, moon, paperPile);
 
-  scene.add(g.hall, g.room);
-  g.hall.visible = g.room.visible = false;
-  return { ...g, H, R };
+  const C = V(0, -120, 0);
+  room(g.chamber, C, 22, 14, 6, 0xe4dfd4, 0x6a5c48);
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 1.4), lam(0x4a3424));
+  bench.position.set(C.x, C.y + 0.7, C.z - 4.2);
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(14, 0.12, 1.6), lam(0x3a2a1c));
+  deskTop.position.set(C.x, C.y + 1.2, C.z - 4.2);
+  const seal = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshLambertMaterial({ map: textTex("CONGRESS", "#6a1a2a", "#f4efe2") }));
+  seal.position.set(C.x, C.y + 4.2, C.z - 6.85);
+  const lampC = new THREE.PointLight(0xfff1d4, 18, 24, 1.4);
+  lampC.position.set(C.x, C.y + 5.2, C.z);
+  g.chamber.add(bench, deskTop, seal, lampC);
+
+  scene.add(g.hall, g.room, g.chamber);
+  g.hall.visible = g.room.visible = g.chamber.visible = false;
+  return { ...g, H, R, C };
+}
+
+function signBoard(text) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 180;
+  const x = c.getContext("2d");
+  x.fillStyle = "#f4efe2";
+  x.fillRect(0, 0, 512, 180);
+  x.strokeStyle = "#6a1a2a";
+  x.lineWidth = 12;
+  x.strokeRect(8, 8, 496, 164);
+  x.fillStyle = "#6a1a2a";
+  x.font = "bold 46px Georgia, serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillText(text, 256, 94);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.46), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
+  m.position.set(0.02, 1.22, 0.28);
+  return m;
+}
+
+function addRally(add) {
+  const c = LM.congress;
+  const dresses = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x5a3a4a, 0x4a3a2a, 0x2a3a4a];
+  const skins = [0xe6c0a0, 0xc89f7d, 0xd9b08c, 0x8d5f3e, 0x6e4a30, 0x5c3a24];
+  for (let i = 0; i < 14; i++) {
+    const a = -1.15 + (i / 13) * 2.3;
+    const x = c.x + Math.sin(a) * (7 + (i % 3) * 2.5);
+    const z = c.z - 36 - (i % 2) * 1.8;
+    const m = add(null, makeHuman({
+      skirt: true,
+      hat: i % 5 === 0,
+      hatColor: 0x2a2a2a,
+      hairStyle: "rolls",
+      coat: dresses[i % dresses.length],
+      skin: skins[i % skins.length],
+      hair: i % 2 ? 0x3a2a1a : 0x6a5a48,
+    }), x, z, 0);
+    m.body.add(signBoard("VOTES FOR WOMEN"));
+  }
 }
 
 function textTex(text, fg, bg) {
@@ -294,7 +349,7 @@ export function buildSet(name, ctx) {
       break;
     }
     case "mountain": {
-      park(872, 3, Math.PI / 2);
+      park(828, 2, Math.PI / 2);
       perk(894.6, 0.7, Math.PI / 2);
       add("nighthawk", null, 898.6, 0.4, -Math.PI / 2);
       add("barnett", null, 893, 2.2, { x: 894.6, z: 0.7 });
@@ -542,6 +597,51 @@ export function buildSet(name, ctx) {
       add("duke", null, cp.x + 0.2, cp.z - 16, 0);
       autoCams([["duke", "perkins", 1], ["perkins", "duke", -1]]);
       cams.wide = shot([cp.x + 7, 3.4, cp.z - 4], [cp.x, 3, cp.z - 17], [cp.x + 6, 3, cp.z - 6], 48);
+      break;
+    }
+    case "congress": {
+      const c = LM.congress;
+      perk(LM.congressSpawn.x, LM.congressSpawn.z, 0);
+      addRally(add);
+      cams.crane = shot([c.x + 16, 6, c.z - 52], [c.x, 3, c.z - 8], [c.x + 10, 4.5, c.z - 40], 48);
+      cams.perkins = front(actors.perkins, 2.6, 0.5);
+      cams.wide = cams.crane;
+      break;
+    }
+    case "steps": {
+      const d = LM.congressDoor;
+      perk(d.x, d.z - 2.2, 0);
+      add("guard", makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: true, hatColor: 0x141414 }), d.x + 1.4, d.z + 0.4, Math.PI);
+      autoCams([["guard", "perkins", 1], ["perkins", "guard", -1]]);
+      cams.wide = shot([d.x - 4, 2.4, d.z - 6], [d.x, 1.6, d.z], [d.x - 3, 2.1, d.z - 4], 42);
+      break;
+    }
+    case "side": {
+      const s = LM.congressSide;
+      perk(s.x - 1.2, s.z, Math.PI / 2);
+      cams.wide = shot([s.x - 6, 2.6, s.z + 4], [s.x, 1.5, s.z], [s.x - 4, 2.2, s.z + 2], 42);
+      cams.perkins = front(actors.perkins, 2.5, 0.4);
+      break;
+    }
+    case "chamber": {
+      const C = interiors.C;
+      interiors.chamber.visible = true;
+      cleanups.push(() => (interiors.chamber.visible = false));
+      const seats = [[-4.2, -4.2], [-1.4, -4.2], [1.4, -4.2], [4.2, -4.2], [0, -2.2]];
+      seats.forEach(([dx, dz], i) => {
+        const key = i === 2 ? "speaker" : null;
+        add(key, makeHuman({
+          coat: i === 2 ? 0x2a2428 : 0x2c3a4a,
+          pants: 0x24262c,
+          hat: false,
+          skin: 0xe2b896,
+          hair: 0x4a4038,
+          tieColor: 0x6a1a2a,
+        }), C.x + dx, C.z + dz, 0, C.y);
+      });
+      perk(C.x, C.z + 2.4, Math.PI, C.y);
+      autoCams([["speaker", "perkins", 1], ["perkins", "speaker", -1]]);
+      cams.wide = shot([C.x + 6, C.y + 3.2, C.z + 5], [C.x, C.y + 1.6, C.z - 3], [C.x + 4, C.y + 2.6, C.z + 3], 46);
       break;
     }
     default: {

@@ -199,6 +199,34 @@ export function setIntensity(v) {
   intensity = v;
 }
 
+let crowdTimer = null;
+let crowdGain = null;
+export function crowd(on) {
+  if (!on) {
+    if (crowdTimer) clearInterval(crowdTimer);
+    crowdTimer = null;
+    if (crowdGain && ctx) {
+      const t = ctx.currentTime;
+      crowdGain.gain.cancelScheduledValues(t);
+      crowdGain.gain.setValueAtTime(crowdGain.gain.value, t);
+      crowdGain.gain.linearRampToValueAtTime(0.0001, t + 0.4);
+    }
+    return;
+  }
+  if (!ensure() || crowdTimer) return;
+  crowdGain = ctx.createGain();
+  crowdGain.gain.value = 0.0001;
+  crowdGain.connect(sfxBus);
+  crowdGain.gain.linearRampToValueAtTime(0.42, ctx.currentTime + 1.2);
+  crowdTimer = setInterval(() => {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    noise(crowdGain, { start: t, dur: 0.28, gain: 0.14, band: 420 + Math.random() * 640, q: 0.6 });
+    noise(crowdGain, { start: t + 0.08, dur: 0.22, gain: 0.08, band: 900 + Math.random() * 500, q: 0.8 });
+    if (Math.random() < 0.35) tone(crowdGain, { freq: 220 + Math.random() * 90, start: t, type: "sawtooth", gain: 0.015, attack: 0.04, release: 0.2, filter: 1100 });
+  }, 160);
+}
+
 export function sfx(name) {
   if (!ctx || muted) return;
   const t = ctx.currentTime + 0.01;
