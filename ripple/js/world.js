@@ -46,7 +46,8 @@ export const LM = {
   mountain: { x: 1110, z: 0 },
   congress: { x: -1080, z: 800 },
   congressDoor: { x: -1080, z: 782 },
-  congressSide: { x: -1104, z: 804 },
+  congressSide: { x: -1056, z: 804 },
+  kirk: { x: 2000, z: -2000 },
   congressSpawn: { x: -1080, z: 748 },
   farm: { x: 20, z: 960 },
   farmHouse: { x: 48, z: 985 },
@@ -982,18 +983,26 @@ function buildCongress(scene) {
     scene.add(col);
     circles.push({ x: c.x + i * 2.2, z: colZ, r: 0.48 });
   }
-  for (let s = 0; s < 4; s++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(18 - s * 1.2, 0.28, 1.8), stepM);
-    st.position.set(c.x, 0.16 + s * 0.26, colZ - 1.6 - s * 1.15);
+  const doorZ = c.z - d / 2 - 0.12;
+  const stepRise = 0.18, stepRun = 0.95, stepN = 4, stepTop = stepRise * stepN;
+  const landingSouth = doorZ - 1.35;
+  const stairSouth = landingSouth - stepN * stepRun;
+  for (let i = 0; i < stepN; i++) {
+    const top = (i + 1) * stepRise;
+    const st = new THREE.Mesh(new THREE.BoxGeometry(5.2, top, stepRun + 0.04), stepM);
+    st.position.set(c.x, top / 2, stairSouth + (i + 0.5) * stepRun);
     scene.add(st);
   }
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(5.2, stepTop, doorZ - landingSouth), stepM);
+  landing.position.set(c.x, stepTop / 2, (landingSouth + doorZ) / 2);
+  scene.add(landing);
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(36, 32), new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }));
   plaza.rotation.x = -Math.PI / 2;
   plaza.position.set(c.x, 0.03, c.z - 38);
   scene.add(plaza);
   const walk = new THREE.Mesh(new THREE.PlaneGeometry(5, 46), new THREE.MeshLambertMaterial({ color: 0xc4bfb4 }));
   walk.rotation.x = -Math.PI / 2;
-  walk.position.set(c.x - w / 2 - 8, 0.036, c.z - 6);
+  walk.position.set(c.x + w / 2 + 8, 0.036, c.z - 6);
   scene.add(walk);
   const light = new THREE.PointLight(0xfff1d0, 36, 48, 1.3);
   light.position.set(c.x, 9, c.z - 24);
@@ -1009,20 +1018,20 @@ function buildCongress(scene) {
   const frontZ = c.z - d / 2 - 0.12;
   const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.85, 0.28), trim);
   const jambL = jamb.clone();
-  jambL.position.set(c.x - 1.62, 1.9, frontZ);
+  jambL.position.set(c.x - 1.62, 2.62, frontZ);
   const jambR = jamb.clone();
-  jambR.position.set(c.x + 1.62, 1.9, frontZ);
+  jambR.position.set(c.x + 1.62, 2.62, frontZ);
   const doorTop = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.28, 0.28), trim);
-  doorTop.position.set(c.x, 3.78, frontZ);
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 0.7), trim);
-  sill.position.set(c.x, 0.08, frontZ - 0.2);
+  doorTop.position.set(c.x, 4.5, frontZ);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.14, 0.7), trim);
+  sill.position.set(c.x, 0.8, frontZ - 0.2);
   const recess = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.35), new THREE.MeshLambertMaterial({ color: 0x14120e }));
-  recess.position.set(c.x, 1.72, frontZ + 0.08);
+  recess.position.set(c.x, 2.44, frontZ + 0.08);
   scene.add(jambL, jambR, doorTop, sill, recess);
   const hinges = {};
   for (const side of [-1, 1]) {
     const hinge = new THREE.Group();
-    hinge.position.set(c.x + side * 1.48, 0, frontZ);
+    hinge.position.set(c.x + side * 1.48, 0.72, frontZ);
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.35, 3.45, 0.1), doorM);
     leaf.position.set(-side * 0.68, 1.78, 0);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.08), brass);
@@ -1604,7 +1613,22 @@ function buildBridge(scene) {
   roadBoard(scene, "BRIDGE", 7.2, z + BRIDGE_DECK + BRIDGE_RAMP + 4, Math.PI);
 }
 
+function congressStepHeight(x, z) {
+  const c = LM.congress;
+  const doorZ = c.z - 9.12;
+  const rise = 0.18, run = 0.95, n = 4;
+  if (Math.abs(x - c.x) > 2.6) return 0;
+  const landingSouth = doorZ - 1.35;
+  if (z >= landingSouth && z <= doorZ + 0.2) return n * rise;
+  const stairSouth = landingSouth - n * run;
+  if (z < stairSouth || z >= landingSouth) return 0;
+  const i = Math.min(n - 1, Math.floor((z - stairSouth) / run));
+  return (i + 1) * rise;
+}
+
 export function groundHeight(x, z) {
+  const step = congressStepHeight(x, z);
+  if (step) return step;
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return 0;
   const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
   const lz = ((z + HALF) % PITCH + PITCH) % PITCH;
@@ -1877,5 +1901,7 @@ export function roadRoute(x0, z0, x1, z1) {
   }
   let meters = 0;
   for (let i = 1; i < clean.length; i++) meters += Math.hypot(clean[i].x - clean[i - 1].x, clean[i].z - clean[i - 1].z);
+  const crow = Math.hypot(x1 - x0, z1 - z0);
+  if (meters > crow + 80 && meters > crow * 3) return { points: [{ x: x0, z: z0 }, { x: x1, z: z1 }], meters: crow };
   return { points: clean, meters };
 }

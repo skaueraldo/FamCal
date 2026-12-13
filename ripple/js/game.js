@@ -369,7 +369,8 @@ const cinema = createCinema({
   onExposed: () => finish(true),
   markEnding: () => { endingNow = true; },
   onFinish: () => {
-    if (S.has("voteWon") || S.has("voteLost")) finishVote(S.has("voteWon"));
+    if (S.has("kirkSaved") || S.has("kirkLost")) finishKirk(S.has("kirkSaved"));
+    else if (S.has("voteWon") || S.has("voteLost")) finishVote(S.has("voteWon"));
     else finish(false);
   },
   onEnd: () => {
@@ -423,11 +424,12 @@ function setStage(id) {
   ui.detect(null);
   ui.setHealth(null);
   const vote = id === "plaza" || id === "inside";
-  setRobe(!vote && id !== "free" && S.has("hasRobe"));
+  const kirk = id === "debate";
+  setRobe(!vote && !kirk && id !== "free" && S.has("hasRobe"));
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
-  const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : "Get into the KKK";
+  const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : kirk ? "Save Kirk" : "Get into the KKK";
   ui.setMission(missionName, stage.objective);
   audio.sfx("item");
 }
@@ -472,7 +474,7 @@ function rallyCrowd() {
   const gap = 2.55;
   let i = 0;
   for (let z = c.z - 60; z <= c.z - 24; z += gap) {
-    for (let x = c.x - 14; x <= c.x + 20; x += gap) {
+    for (let x = c.x - 20; x <= c.x + 12; x += gap) {
       if (Math.abs(x - c.x) < 3 && z > c.z - 32) continue;
       const jx = ((i * 17) % 7) * 0.11 - 0.33;
       const jz = ((i * 13) % 5) * 0.13 - 0.26;
@@ -1068,6 +1070,140 @@ const stages = {
     };
   },
 
+  debate: () => {
+    const K = LM.kirk;
+    const yard = new THREE.Group();
+    const boxes = [];
+    const box = (minX, maxX, minZ, maxZ) => {
+      const b = { minX, maxX, minZ, maxZ };
+      colliders.push(b);
+      boxes.push(b);
+    };
+    const fenceM = new THREE.MeshLambertMaterial({ color: 0xd8d2c6 });
+    const fence = (x, z, w, d, h = 1.35) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fenceM);
+      m.position.set(x, h / 2, z);
+      yard.add(m);
+      box(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+    };
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(26, 28), new THREE.MeshLambertMaterial({ color: 0xcbbfa8 }));
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(K.x, 0.02, K.z + 8);
+    yard.add(pad);
+    const cloth = new THREE.MeshLambertMaterial({ color: 0xf7f4ee, side: THREE.DoubleSide });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.1, 6.4), cloth);
+    roof.position.set(K.x, 3.05, K.z);
+    yard.add(roof);
+    const poleM = new THREE.MeshLambertMaterial({ color: 0xc8c8c8 });
+    for (const [dx, dz] of [[-3.7, -2.8], [3.7, -2.8], [-3.7, 2.8], [3.7, 2.8]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.05, 6), poleM);
+      pole.position.set(K.x + dx, 1.52, K.z + dz);
+      yard.add(pole);
+    }
+    const wood = new THREE.MeshLambertMaterial({ color: 0x6a5338 });
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.72), wood);
+    table.position.set(K.x, 0.78, K.z + 0.85);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.08), new THREE.MeshLambertMaterial({ color: 0xf4f1ea }));
+    skirt.position.set(K.x, 0.4, K.z + 1.15);
+    yard.add(table, skirt);
+    const brick = new THREE.MeshLambertMaterial({ color: 0x8a6550 });
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(12, 7.4, 8), brick);
+    bldg.position.set(K.x + 17, 4.2, K.z - 6);
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.45, 8.4), new THREE.MeshLambertMaterial({ color: 0x6e5040 }));
+    parapet.position.set(K.x + 17, 8.1, K.z - 6);
+    yard.add(bldg, parapet);
+    box(K.x + 11, K.x + 23, K.z - 10, K.z - 2);
+    fence(K.x, K.z - 8, 36, 0.3);
+    fence(K.x + 18, K.z + 7, 0.3, 30);
+    fence(K.x - 10, K.z + 22, 16, 0.3);
+    fence(K.x + 10, K.z + 22, 16, 0.3);
+    fence(K.x - 18, K.z + 1, 0.3, 16);
+    fence(K.x - 18, K.z + 19.4, 0.3, 6.2);
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0xc4a15a }));
+    rope.position.set(K.x - 1.2, 0.92, K.z + 4);
+    yard.add(rope);
+    const lamp = new THREE.PointLight(0xfff4e0, 30, 32, 1.4);
+    lamp.position.set(K.x, 3.5, K.z + 0.4);
+    yard.add(lamp);
+    const colors = [0x2c3a4a, 0x6a3a2a, 0x3a4a3a, 0x4a3a2a, 0x243044, 0x5a4030, 0x3a3a44];
+    let n = 0;
+    for (let z = 6; z <= 16; z += 2.35) {
+      for (let x = -9; x <= 6; x += 2.25) {
+        if (Math.abs(x) < 1.5) continue;
+        const m = makeHuman({
+          coat: colors[n % colors.length],
+          skin: n % 3 === 0 ? 0xc9966e : 0xe6c0a0,
+          hat: false,
+          hair: n % 2 ? 0x3a2a1a : 0x6a5a48,
+          hairStyle: "short",
+        });
+        m.root.position.set(K.x + x, 0, K.z + z);
+        m.root.rotation.y = Math.PI;
+        yard.add(m.root);
+        n++;
+      }
+    }
+    scene.add(yard);
+    const inGate = !S.has("kirkIn");
+    const atRope = S.has("kirkIn") && !S.has("kirkClose");
+    const beside = S.has("kirkClose");
+    const guards = [];
+    const post = (x, z, range) => {
+      const g = new Guard(scene, [{ x, z }, { x, z }], 0);
+      g.range = range;
+      g.cone.scale.set(range / 13, 1, range / 13);
+      guards.push(g);
+    };
+    if (inGate) {
+      post(K.x - 2.5, K.z + 21.2, 8.5);
+      post(K.x + 2.5, K.z + 21.2, 8.5);
+    } else if (atRope) post(K.x + 2.4, K.z + 4.3, 6.5);
+    let told = 0;
+    const blocked = () => {
+      if (!guards.some((g) => g.sees(player.pos))) return false;
+      const now = performance.now();
+      if (now - told > 3500) {
+        told = now;
+        ui.toast("A guard can see you. Walk wide.");
+      }
+      return true;
+    };
+    const markers = inGate
+      ? [
+        { pos: { x: K.x, z: K.z + 23.4 }, r: 2.2, onEnter: () => openDialogue("kirk_gate") },
+        { pos: { x: K.x - 14.6, z: K.z + 12.5 }, r: 2.1, onEnter: () => (blocked() ? false : openDialogue("kirk_snuck")) },
+      ]
+      : atRope
+        ? [
+          { pos: { x: K.x, z: K.z + 5.5 }, r: 2, onEnter: () => openDialogue("kirk_rope") },
+          { pos: { x: K.x - 12, z: K.z + 2 }, r: 2.5, onEnter: () => (blocked() ? false : openDialogue("kirk_back")) },
+        ]
+        : [{ pos: { x: K.x + 0.8, z: K.z + 1.8 }, r: 2.2, onEnter: () => openDialogue("kirk_stand") }];
+    return {
+      title: "Save Kirk",
+      objective: inGate
+        ? ["Get into the debate.", "Tell them you are Kirk's bodyguard.", "Or sneak in on the *right side*."]
+        : atRope
+          ? ["Get to the tent.", "Talk your way past the rope.", "Or sneak around the back."]
+          : ["Stand beside Kirk."],
+      markers,
+      guards,
+      update(dt) {
+        guards.forEach((g) => g.update(dt));
+        ui.detect(!player.car && guards.some((g) => g.sees(player.pos)) ? 0.45 : 0);
+      },
+      cleanup: () => {
+        scene.remove(yard);
+        guards.forEach((g) => g.remove(scene));
+        ui.detect(null);
+        for (const b of boxes) {
+          const i = colliders.indexOf(b);
+          if (i >= 0) colliders.splice(i, 1);
+        }
+      },
+    };
+  },
+
   plaza: () => {
     const women = rallyCrowd();
     const door = LM.congressDoor;
@@ -1095,8 +1231,8 @@ const stages = {
         ? ["Find the room the bill is being passed in.", "The front door is open. Walk through."]
         : [
           "Find a way in.",
-          "Sneak in on the *left side* path.",
-          "Or walk up to a guard. Talk your way in, or pay him.",
+          "Sneak in on the *right side* path.",
+          "Or walk up to a guard. Talk your way in, or try to bribe him.",
         ],
       markers: open
         ? [{ pos: { x: door.x, z: door.z + 6 }, r: 1.7, onEnter: () => setStage("inside") }]
@@ -1667,7 +1803,10 @@ function startScreen() {
             h("span", { class: "m-place" }, "Atlanta, 1946")),
           h("button", { class: "mission-row", id: "open-vote", onclick: voteScreen },
             h("span", { class: "m-name" }, "Save the World"),
-            h("span", { class: "m-place" }, "Washington, 1919")))
+            h("span", { class: "m-place" }, "Washington, 1919")),
+          h("button", { class: "mission-row", id: "open-kirk", onclick: kirkScreen },
+            h("span", { class: "m-name" }, "Save Kirk"),
+            h("span", { class: "m-place" }, "Orem, Utah. 2025")))
     ));
   if (menuTab === "look") mountPortrait();
 }
@@ -1692,7 +1831,7 @@ function voteScreen() {
       h("div", { class: "eyebrow" }, "Washington, D.C. 1919"),
       h("h2", {}, "Save the World"),
       h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Then find the room the bill is being passed in. If the bill dies, women cannot vote, and you saved the world."),
-      h("div", { class: "note" }, "You can sneak around the left side. You can talk your way in. You can pay a guard. Then you have to convince the men inside."),
+      h("div", { class: "note" }, "You can sneak around the right side. You can talk your way in. You can try to bribe a guard. Then you have to convince the men inside."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-vote", onclick: beginVote }, "Begin")));
 }
@@ -1716,6 +1855,36 @@ function begin() {
   setRobe(false);
   lockPointer();
   openDialogue("intro");
+}
+
+function kirkScreen() {
+  ui.overlay(
+    returnButton(),
+    h("div", { class: "screen" },
+      h("div", { class: "eyebrow" }, "Orem, Utah. September 10, 2025"),
+      h("h2", {}, "Save Kirk"),
+      h("p", { class: "brief" }, "You are outside a debate at Utah Valley University. Charlie Kirk is under a tent, taking questions. A shot is coming from a roof. Get to his side. Act like his bodyguard. Then you choose."),
+      h("div", { class: "note" }, "You can tell the staff you are his bodyguard. You can sneak past the fence. When you stand beside him, you can save him or let him die."),
+      ui.controlsList(),
+      h("button", { class: "btn primary", id: "start-kirk", onclick: beginKirk }, "Begin")));
+}
+
+function beginKirk() {
+  S.reset();
+  started = true;
+  missionKills = 0;
+  combo = 0;
+  comboT = 0;
+  routeCache = null;
+  ui.overlay();
+  ui.hideHud(false);
+  audio.unlock();
+  audio.crowd(false);
+  audio.music("bureau");
+  setRobe(false);
+  teleport(LM.kirk.x, LM.kirk.z + 28, Math.PI);
+  lockPointer();
+  openDialogue("kirk_intro");
 }
 
 function beginVote() {
@@ -1839,6 +2008,27 @@ function finishVote(won) {
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, won
         ? "The judge tore the bill apart. The bill that would let women vote is dead. Women cannot vote. You saved the world."
         : "You gave up. They passed the bill. Women can vote. The world is not saved."),
+      h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
+}
+
+function finishKirk(saved) {
+  if (ended) return;
+  ended = true;
+  pauseMenu = false;
+  paused = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  audio.crowd(false);
+  audio.setIntensity(0);
+  audio.engine(null);
+  audio.sfx(saved ? "item" : "down");
+  ui.overlay(
+    returnButton(),
+    h("div", { class: "screen" },
+      h("div", { class: `drift ${saved ? "major" : "none"}` }, saved ? "History changed a lot." : "History stayed the same."),
+      h("h2", {}, saved ? "You saved Kirk." : "You let Kirk die."),
+      h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, saved
+        ? "You dove and slammed him to the ground. The shot from the roof hit the chair. Kirk lived."
+        : "You stood beside him and did not move. A shot came from the roof. Kirk was hit."),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
 }
 

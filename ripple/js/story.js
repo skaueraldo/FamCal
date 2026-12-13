@@ -16,6 +16,8 @@ export const CAST = {
   guard: "Guard",
   speaker: "Congressman Hale",
   judge: "The judge",
+  kirk: "Charlie Kirk",
+  staff: "Event staff",
 };
 
 export const ITEMS = {
@@ -463,7 +465,7 @@ export const nodes = {
       ["jarvis", "Get inside. Talk the men into voting no."],
       ["jarvis", "If the bill dies, women cannot vote. Then you have saved the world."],
       ["perkins", "How do I get in?"],
-      ["jarvis", "Find a way in. Guards are at the front door. Walk wide around the left side. Or talk to a guard. You can also pay him to look away."],
+      ["jarvis", "Find a way in. Guards are at the front door. Walk wide around the right side. Or talk to a guard. You can try to bribe the guard."],
     ],
     choices: [{ then: "plaza" }],
   },
@@ -503,7 +505,7 @@ export const nodes = {
 
   vote_snuck: {
     set: "side",
-    where: "The left side",
+    where: "The right side",
     lines: [
       ["~", "The guards do not see you."],
       ["jarvis", "The door is open. Find the room the bill is being passed in."],
@@ -558,6 +560,115 @@ export const nodes = {
     lines: [
       ["speaker", "Then we are done. The bill passes."],
       ["jarvis", "You gave up. The bill passed. Women can vote. The world is not saved."],
+    ],
+    choices: [{ finish: true }],
+  },
+
+  kirk_intro: {
+    set: "uvu",
+    where: "Orem, Utah. September 10, 2025",
+    lines: [
+      ["jarvis", "Can you hear me? You are at Utah Valley University.", "wide"],
+      ["jarvis", "It is September 10, 2025. Charlie Kirk is under a tent. He is taking questions."],
+      ["jarvis", "A man is on the roof of the building beside the tent. A shot is coming."],
+      ["jarvis", "Get to Kirk's side. Act like his bodyguard."],
+      ["perkins", "How do I get in?"],
+      ["jarvis", "Tell the staff you are his bodyguard. Or sneak past the fence on the right."],
+    ],
+    choices: [{ then: "debate" }],
+  },
+
+  kirk_gate: {
+    set: "uvu",
+    where: "The gate",
+    lines: [
+      ["staff", "This event is full. Badge, or step back.", "wide"],
+    ],
+    choices: [
+      { label: "I am Kirk's bodyguard", say: "I am Kirk's bodyguard. He asked for me on his right.", go: "kirk_pass" },
+      { label: "Step back", say: "All right.", then: "debate" },
+    ],
+  },
+
+  kirk_pass: {
+    set: "uvu",
+    lines: [
+      ["staff", "You are late. Stay on his right. Do not block the camera."],
+      ["jarvis", "You are in. One more line. Get to the tent."],
+    ],
+    choices: [{ do: (s) => s.set("kirkIn"), then: "debate" }],
+  },
+
+  kirk_snuck: {
+    set: "uvusneak",
+    where: "The right side",
+    lines: [
+      ["~", "The guard looks at the line. You slip through the fence."],
+      ["jarvis", "You are in. One more line. Get to the tent."],
+    ],
+    choices: [{ do: (s) => s.set("kirkIn"), then: "debate" }],
+  },
+
+  kirk_rope: {
+    set: "uvu",
+    where: "The rope",
+    lines: [
+      ["staff", "No one past this rope.", "wide"],
+    ],
+    choices: [
+      { label: "Kirk asked for me on his right", say: "Kirk asked for me. I stand on his right.", go: "kirk_roped" },
+      { label: "Step back", say: "All right.", then: "debate" },
+    ],
+  },
+
+  kirk_roped: {
+    set: "uvu",
+    lines: [
+      ["staff", "Right side. Stay close to him."],
+      ["jarvis", "Stand beside him. The shot is coming from the roof."],
+    ],
+    choices: [{ do: (s) => s.set("kirkClose"), then: "debate" }],
+  },
+
+  kirk_back: {
+    set: "uvusneak",
+    where: "Behind the tent",
+    lines: [
+      ["~", "You duck behind the tent. No one is looking."],
+      ["jarvis", "Stand beside him. The shot is coming from the roof."],
+    ],
+    choices: [{ do: (s) => s.set("kirkClose"), then: "debate" }],
+  },
+
+  kirk_stand: {
+    set: "debate",
+    where: "Beside Kirk",
+    lines: [
+      ["kirk", "Next question.", "wide"],
+      ["jarvis", "You are on his right. The shot is about to come. Choose now."],
+    ],
+    choices: [
+      { label: "Save Kirk", do: (s) => s.set("kirkSaved"), go: "kirk_save" },
+      { label: "Let Kirk die", do: (s) => s.set("kirkLost"), go: "kirk_die" },
+    ],
+  },
+
+  kirk_save: {
+    set: "debate",
+    lines: [
+      ["~", "You dive and slam Kirk to the ground.", "dive"],
+      ["~", "The shot comes from the roof. It hits the chair. Kirk is on the ground. He is alive."],
+      ["jarvis", "You saved Kirk."],
+    ],
+    choices: [{ finish: true }],
+  },
+
+  kirk_die: {
+    set: "debate",
+    lines: [
+      ["~", "You stay on his right. You do not move.", "wide"],
+      ["~", "A shot comes from the roof. Kirk is hit.", "hit"],
+      ["jarvis", "You let Kirk die."],
     ],
     choices: [{ finish: true }],
   },

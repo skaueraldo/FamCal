@@ -15,6 +15,7 @@ const LOOKS = {
   clerk: () => makeHuman({ coat: 0x2c3a4a, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xe8e2d4 }),
   hal: () => makeHuman({ coat: 0x6b5a48, skin: 0xd9b08c, hatColor: 0x3a3a3a, hair: 0x2a1f16, tieColor: 0x3a3a2a }),
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
+  kirk: () => makeHuman({ coat: 0x1a1c22, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, hairStyle: "short", shirt: 0xf4f4f4, tieColor: 0x1a1a1a }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
   robed: () => makeRobed(),
@@ -746,8 +747,8 @@ export function buildSet(name, ctx) {
     }
     case "side": {
       const s = LM.congressSide;
-      perk(s.x - 1.2, s.z, Math.PI / 2);
-      cams.wide = shot([s.x - 6, 2.6, s.z + 4], [s.x, 1.5, s.z], [s.x - 4, 2.2, s.z + 2], 42);
+      perk(s.x + 1.2, s.z, -Math.PI / 2);
+      cams.wide = shot([s.x + 6, 2.6, s.z + 4], [s.x, 1.5, s.z], [s.x + 4, 2.2, s.z + 2], 42);
       cams.perkins = front(actors.perkins, 2.5, 0.4);
       break;
     }
@@ -913,6 +914,68 @@ export function buildSet(name, ctx) {
         enter: ignite,
       };
       cams.wide = cams.blast;
+      break;
+    }
+    case "uvu": {
+      const K = LM.kirk;
+      const atRope = S.has("kirkIn");
+      const z = atRope ? K.z + 5.2 : K.z + 23.2;
+      perk(K.x, z + 1.1, Math.PI);
+      add("staff", makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: false, hair: 0x2a2420, shirt: 0xe8e4dc }), K.x + 0.15, z - 0.9, 0);
+      autoCams([["staff", "perkins", 1], ["perkins", "staff", -1]]);
+      cams.wide = shot([K.x + 4.2, 2.5, z + 2.4], [K.x, 1.4, z], [K.x + 2.4, 2.1, z + 1.4], 42);
+      break;
+    }
+    case "uvusneak": {
+      const K = LM.kirk;
+      const back = S.has("kirkIn");
+      const x = back ? K.x - 12 : K.x - 14.6;
+      const z = back ? K.z + 2 : K.z + 12.5;
+      perk(x, z, back ? 0 : Math.PI / 2);
+      cams.wide = shot([x + (back ? -4 : 4), 2.4, z + 3], [x, 1.4, z], [x + (back ? -2 : 2), 2, z + 1.6], 42);
+      cams.perkins = front(actors.perkins, 2.4, 0.3);
+      break;
+    }
+    case "debate": {
+      const K = LM.kirk;
+      const kirk = add("kirk", null, K.x, K.z, 0);
+      sit(kirk);
+      perk(K.x + 1.55, K.z + 0.4, -Math.PI / 2);
+      let dive = -1;
+      let hit = -1;
+      tick = (dt) => {
+        if (dive >= 0) {
+          dive += dt;
+          const u = Math.min(1, dive / 0.42);
+          const p = actors.perkins.root.position;
+          p.x = K.x + 1.55 - u * 0.85;
+          p.z = K.z + 0.4 + u * 1.35;
+          p.y = Math.sin(u * Math.PI) * 0.55;
+          actors.perkins.body.rotation.z = -u * 0.55;
+          actors.perkins.body.rotation.x = u * 1.15;
+          kirk.root.position.x = K.x + u * 0.45;
+          kirk.root.position.z = K.z + u * 1.6;
+          kirk.root.position.y = 0.02;
+          kirk.root.rotation.z = -u * 1.35;
+        }
+        if (hit >= 0) {
+          hit += dt;
+          const u = Math.min(1, Math.max(0, (hit - 0.15) / 0.35));
+          kirk.root.position.y = -u * 0.4;
+          kirk.root.rotation.z = u * 0.85;
+          kirk.root.rotation.x = u * 0.35;
+        }
+      };
+      cams.wide = shot([K.x + 5.2, 2.5, K.z + 5.5], [K.x, 1.2, K.z], [K.x + 3.2, 2.1, K.z + 3.4], 40);
+      cams.dive = {
+        ...shot([K.x + 4.4, 1.9, K.z + 4.8], [K.x + 0.5, 0.55, K.z + 1.8], [K.x + 3, 1.6, K.z + 3.2], 34),
+        enter: () => { dive = 0; actors.perkins.posed = true; },
+      };
+      cams.hit = {
+        ...shot([K.x - 2, 2.3, K.z + 4.5], [K.x + 18, 6.2, K.z + 1], [K.x + 2, 2.6, K.z + 2], 38),
+        enter: () => { hit = 0; },
+      };
+      cams.perkins = front(actors.perkins, 2.4, 0.3);
       break;
     }
     default: {
