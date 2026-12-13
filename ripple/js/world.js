@@ -525,7 +525,7 @@ export function buildWorld(scene) {
 
   labels.push(["Stone Mountain", LM.mountain.x - 120, 70, LM.mountain.z]);
   labels.push(["The camp", LM.cross.x, 14, LM.cross.z + 10]);
-  labels.push(["Congress", LM.congress.x, 18, LM.congress.z]);
+  labels.push(["Congress", LM.congress.x, 28, LM.congress.z + 2]);
   labels.push(["Reid farm", LM.farmHouse.x, 14, LM.farmHouse.z]);
   for (const [t, x, y, z] of labels) {
     const s = labelSprite(t);
@@ -969,10 +969,10 @@ function buildCongress(scene) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(5.2, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), trim);
   dome.position.set(c.x, h, c.z + 1);
   scene.add(dome);
-  const ped = new THREE.Mesh(new THREE.ConeGeometry(11, 3.4, 4), trim);
+  const ped = new THREE.Mesh(new THREE.ConeGeometry(7.2, 2.2, 4), trim);
   ped.rotation.y = Math.PI / 4;
-  ped.scale.set(1.55, 1, 0.45);
-  ped.position.set(c.x, h + 1.2, c.z - d / 2 + 0.6);
+  ped.scale.set(1, 1, 0.42);
+  ped.position.set(c.x, h + 0.95, c.z - 4.2);
   scene.add(ped);
   const colZ = c.z - d / 2 - 1.15;
   for (let i = -6; i <= 6; i++) {
@@ -1016,7 +1016,9 @@ function buildCongress(scene) {
   doorTop.position.set(c.x, 3.78, frontZ);
   const sill = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 0.7), trim);
   sill.position.set(c.x, 0.08, frontZ - 0.2);
-  scene.add(jambL, jambR, doorTop, sill);
+  const recess = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.35), new THREE.MeshLambertMaterial({ color: 0x14120e }));
+  recess.position.set(c.x, 1.72, frontZ + 0.08);
+  scene.add(jambL, jambR, doorTop, sill, recess);
   const hinges = {};
   for (const side of [-1, 1]) {
     const hinge = new THREE.Group();
@@ -1071,14 +1073,14 @@ function buildCongress(scene) {
   addBox(x1 - 0.9, x1 + 0.9, z0, z1);
   const hill = new THREE.MeshLambertMaterial({ color: 0x5c6358, flatShading: true });
   const ring = [
-    [0, 118, 84, 1.05],
-    [-64, 102, 46, 1.15],
-    [64, 102, 46, 1.15],
-    [-158, -6, 62, 0.78],
-    [158, -6, 62, 0.78],
-    [-128, -158, 48, 0.62],
-    [128, -158, 48, 0.62],
-    [0, -188, 70, 0.7],
+    [0, 210, 58, 0.62],
+    [-58, 96, 40, 0.9],
+    [58, 96, 40, 0.9],
+    [-168, 4, 54, 0.7],
+    [168, 4, 54, 0.7],
+    [-145, -175, 46, 0.55],
+    [145, -175, 46, 0.55],
+    [0, -205, 60, 0.58],
   ];
   for (const [dx, dz, r, sy] of ring) {
     const peak = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), hill);
