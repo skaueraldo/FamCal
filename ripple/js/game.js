@@ -1943,6 +1943,7 @@ function pause() {
       soundControl(),
       ui.controlsList(),
       h("button", { class: "btn primary", onclick: resume }, "Resume"),
+      h("button", { class: "btn", id: "pause-return", onclick: backToMenu }, "Return"),
       h("button", { class: "btn", onclick: () => location.reload() }, "Start over")));
 }
 
@@ -2044,6 +2045,7 @@ function freeRoam() {
 
 window.__ripple = {
   LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, peds, openDialogue, finish, enterCar, myCar, cinema, scene, renderer,
+  pause: () => pause(),
   get voice() { return audio.lastSpoken; },
   get missionKills() { return missionKills; },
   get mapOpen() { return mapOpen; },

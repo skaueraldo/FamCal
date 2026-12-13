@@ -403,121 +403,178 @@ function addHat(head, color) {
   head.add(h);
 }
 
-function addWheels(g, spots, radius, width) {
-  const black = lam(0x0d0d0f);
+const carGeos = new Map();
+function carGeo(key, make) {
+  if (!carGeos.has(key)) carGeos.set(key, make());
+  return carGeos.get(key);
+}
+const carPhong = new Map();
+function carPaint(color, shine) {
+  const key = `${color}:${shine}`;
+  if (!carPhong.has(key)) carPhong.set(key, new THREE.MeshPhongMaterial({ color, shininess: shine, specular: new THREE.Color(0x666666) }));
+  return carPhong.get(key);
+}
+const CHROME = new THREE.MeshPhongMaterial({ color: 0xd7dadf, shininess: 100, specular: new THREE.Color(0xffffff) });
+const GLASS = new THREE.MeshPhongMaterial({ color: 0x243848, shininess: 100, specular: new THREE.Color(0x9eb4c8), transparent: true, opacity: 0.78 });
+const LAMP = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
+const TAIL = new THREE.MeshBasicMaterial({ color: 0xc43232 });
+const RUBBER = lam(0x161616);
+const HUB = new THREE.MeshPhongMaterial({ color: 0xc8ccd2, shininess: 70, specular: new THREE.Color(0xeeeeee) });
+
+function addWheels(g, spots, radius, width, hub = true) {
   const wheels = [];
+  const tire = carGeo(`tire${radius}_${width}`, () => new THREE.CylinderGeometry(radius, radius, width, 14));
+  const cap = carGeo(`hub${radius}`, () => new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, width + 0.04, 12));
   for (const [x, z, front] of spots) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 12), black);
+    const w = new THREE.Mesh(tire, RUBBER);
     w.rotation.z = Math.PI / 2;
     const holder = new THREE.Group();
     holder.position.set(x, radius, z);
     holder.add(w);
+    if (hub) {
+      const capMesh = new THREE.Mesh(cap, HUB);
+      capMesh.rotation.z = Math.PI / 2;
+      capMesh.userData.noShadow = true;
+      holder.add(capMesh);
+    }
     g.add(holder);
     wheels.push({ holder, w, front });
   }
-  g.userData.wheels = wheels;
+  g.userData.wheels = (g.userData.wheels || []).concat(wheels);
+}
+
+function fender(g, x, y, z, paint, radius = 0.5) {
+  const mesh = new THREE.Mesh(carGeo(`fender${radius}`, () => new THREE.CylinderGeometry(radius, radius, 0.36, 10, 1, false, 0, Math.PI)), paint);
+  mesh.rotation.z = Math.PI / 2;
+  mesh.rotation.y = Math.PI / 2;
+  mesh.position.set(x, y, z);
+  g.add(mesh);
+}
+
+function slats(g, x, y, z, w, h, n, mat, vertical) {
+  for (let i = 0; i < n; i++) {
+    const bar = vertical
+      ? box(0.035, h, 0.04, mat)
+      : box(w, 0.03, 0.04, mat);
+    const t = (i + 0.5) / n - 0.5;
+    bar.position.set(vertical ? x + t * w : x, vertical ? y : y + t * h, z);
+    bar.userData.noShadow = true;
+    g.add(bar);
+  }
+}
+
+function roundLamp(g, x, y, z, r, mat) {
+  const mesh = new THREE.Mesh(carGeo(`lamp${r}`, () => new THREE.SphereGeometry(r, 10, 8)), mat);
+  mesh.position.set(x, y, z);
+  mesh.userData.noShadow = true;
+  g.add(mesh);
 }
 
 export function makeCarMesh(color, type = "sedan") {
   const g = new THREE.Group();
-  const paint = new THREE.MeshPhongMaterial({ color, shininess: type === "supercar" ? 90 : 50 });
-  const chrome = new THREE.MeshPhongMaterial({ color: 0xbfc4c8, shininess: 100 });
-  const glass = new THREE.MeshPhongMaterial({ color: 0x243040, shininess: 90 });
-  const black = lam(0x0d0d0f);
+  const shine = type === "supercar" ? 90 : 40;
+  const paint = carPaint(color, shine);
+  const put = (w, h, d, mat, x, y, z) => {
+    const mesh = box(w, h, d, mat);
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+    return mesh;
+  };
   if (type === "van") {
-    const body = box(2.05, 1.7, 4.8, paint);
-    body.position.set(0, 1.35, 0);
-    const win = box(1.9, 0.45, 1.3, glass);
-    win.position.set(0, 1.85, 1.5);
-    g.add(body, win);
-    addWheels(g, [[-0.95, 1.5, true], [0.95, 1.5, true], [-0.95, -1.5, false], [0.95, -1.5, false]], 0.42, 0.28);
+    put(2.02, 1.55, 4.5, paint, 0, 1.28, 0);
+    put(1.96, 0.16, 4.42, paint, 0, 2.08, -0.15);
+    const glassL = put(0.72, 0.42, 0.06, GLASS, -0.42, 1.72, 2.26);
+    glassL.userData.noShadow = true;
+    const glassR = put(0.72, 0.42, 0.06, GLASS, 0.42, 1.72, 2.26);
+    glassR.userData.noShadow = true;
+    for (const x of [-1.02, 1.02]) {
+      const side = put(0.06, 0.38, 1.7, GLASS, x, 1.72, 0.15);
+      side.userData.noShadow = true;
+    }
+    put(1.15, 0.55, 0.06, CHROME, 0, 0.95, 2.28);
+    slats(g, 0, 0.95, 2.32, 0.9, 0.42, 6, CHROME, true);
+    put(2.1, 0.12, 0.16, CHROME, 0, 0.58, 2.32);
+    for (const x of [-0.72, 0.72]) {
+      roundLamp(g, x, 0.95, 2.34, 0.13, LAMP);
+      roundLamp(g, x, 0.95, -2.28, 0.08, TAIL);
+    }
+    addWheels(g, [[-0.98, 1.45, true], [0.98, 1.45, true], [-0.98, -1.45, false], [0.98, -1.45, false]], 0.42, 0.28);
     return g;
   }
   if (type === "pickup") {
-    const cab = box(1.9, 0.7, 2.1, paint);
-    cab.position.set(0, 1.15, 1.15);
-    const bed = box(1.85, 0.45, 2.3, paint);
-    bed.position.set(0, 0.95, -1.15);
-    const glassCab = box(1.7, 0.4, 1.2, glass);
-    glassCab.position.set(0, 1.45, 1.05);
-    g.add(cab, bed, glassCab);
-    addWheels(g, [[-0.95, 1.45, true], [0.95, 1.45, true], [-0.95, -1.4, false], [0.95, -1.4, false]], 0.46, 0.3);
+    put(1.82, 0.72, 1.85, paint, 0, 1.12, 0.95);
+    put(1.72, 0.08, 2.15, paint, 0, 0.82, -1.15);
+    put(0.08, 0.42, 2.05, paint, -0.88, 1.05, -1.15);
+    put(0.08, 0.42, 2.05, paint, 0.88, 1.05, -1.15);
+    put(1.76, 0.38, 0.08, paint, 0, 1.02, -2.18);
+    const wind = put(1.55, 0.38, 0.06, GLASS, 0, 1.42, 1.72);
+    wind.rotation.x = -0.35;
+    wind.userData.noShadow = true;
+    for (const x of [-0.92, 0.92]) {
+      const side = put(0.06, 0.32, 0.7, GLASS, x, 1.38, 0.85);
+      side.userData.noShadow = true;
+    }
+    put(0.95, 0.38, 0.05, CHROME, 0, 0.92, 1.9);
+    slats(g, 0, 0.92, 1.94, 0.72, 0.28, 5, CHROME, true);
+    put(1.95, 0.1, 0.14, CHROME, 0, 0.52, 1.98);
+    for (const x of [-0.62, 0.62]) roundLamp(g, x, 0.98, 1.96, 0.11, LAMP);
+    for (const x of [-0.7, 0.7]) roundLamp(g, x, 0.85, -2.24, 0.07, TAIL);
+    for (const [x, z] of [[-1.02, 1.35], [1.02, 1.35], [-1.02, -1.35], [1.02, -1.35]]) fender(g, x, 0.62, z, paint, 0.52);
+    addWheels(g, [[-0.98, 1.4, true], [0.98, 1.4, true], [-0.98, -1.4, false], [0.98, -1.4, false]], 0.44, 0.3);
     return g;
   }
   if (type === "supercar") {
-    const body = box(2.05, 0.38, 4.6, paint);
-    body.position.set(0, 0.52, 0);
-    const cabin = box(1.7, 0.32, 1.5, glass);
-    cabin.position.set(0, 0.82, -0.2);
-    const wing = box(1.95, 0.05, 0.32, paint);
-    wing.position.set(0, 1.02, -1.85);
-    const strutL = box(0.05, 0.22, 0.05, black);
-    strutL.position.set(-0.7, 0.88, -1.85);
-    const strutR = strutL.clone();
-    strutR.position.x = 0.7;
-    g.add(body, cabin, wing, strutL, strutR);
-    addWheels(g, [[-0.95, 1.4, true], [0.95, 1.4, true], [-0.95, -1.4, false], [0.95, -1.4, false]], 0.36, 0.32);
+    put(2.02, 0.32, 4.55, paint, 0, 0.5, 0.05);
+    put(1.55, 0.16, 1.7, paint, 0, 0.68, 1.15);
+    const canopy = put(1.45, 0.28, 1.35, GLASS, 0, 0.78, -0.25);
+    canopy.userData.noShadow = true;
+    put(1.9, 0.045, 0.34, paint, 0, 1.02, -1.9);
+    put(0.05, 0.22, 0.05, RUBBER, -0.7, 0.88, -1.9);
+    put(0.05, 0.22, 0.05, RUBBER, 0.7, 0.88, -1.9);
+    put(0.35, 0.1, 0.55, paint, -1.02, 0.58, 0.2);
+    put(0.35, 0.1, 0.55, paint, 1.02, 0.58, 0.2);
+    for (const x of [-0.62, 0.62]) {
+      const lamp = put(0.42, 0.1, 0.08, LAMP, x, 0.54, 2.4);
+      lamp.userData.noShadow = true;
+      const tail = put(0.36, 0.08, 0.06, TAIL, x, 0.52, -2.34);
+      tail.userData.noShadow = true;
+    }
+    addWheels(g, [[-0.95, 1.45, true], [0.95, 1.45, true], [-0.95, -1.45, false], [0.95, -1.45, false]], 0.36, 0.32, false);
     return g;
   }
   if (type === "tractor") {
-    const body = box(1.3, 0.7, 2.2, paint);
-    body.position.set(0, 1.05, 0.2);
-    const hood = box(0.9, 0.45, 1.1, lam(0x2a2c30));
-    hood.position.set(0, 1.15, 1.15);
-    const stack = box(0.12, 0.7, 0.12, lam(0x222));
-    stack.position.set(0.3, 1.7, 0.7);
-    g.add(body, hood, stack);
+    put(1.3, 0.7, 2.2, paint, 0, 1.05, 0.2);
+    put(0.9, 0.45, 1.1, lam(0x2a2c30), 0, 1.15, 1.15);
+    put(0.12, 0.7, 0.12, lam(0x222), 0.3, 1.7, 0.7);
     addWheels(g, [[-0.7, 1.05, true], [0.7, 1.05, true]], 0.38, 0.22);
-    const small = g.userData.wheels;
     addWheels(g, [[-0.85, -0.7, false], [0.85, -0.7, false]], 0.72, 0.34);
-    g.userData.wheels = small.concat(g.userData.wheels);
     return g;
   }
-  const body = box(1.9, 0.55, 4.7, paint);
-  body.position.y = 0.78;
-  const hood = box(1.3, 0.25, 1.7, paint);
-  hood.position.set(0, 1.12, 1.35);
-  const cabin = box(1.72, 0.66, 2.1, paint);
-  cabin.position.set(0, 1.38, -0.45);
-  const win = box(1.76, 0.42, 1.9, glass);
-  win.position.set(0, 1.42, -0.45);
-  const trunk = box(1.6, 0.2, 1.0, paint);
-  trunk.position.set(0, 1.12, -1.9);
-  const board = box(2.2, 0.08, 2.4, black);
-  board.position.set(0, 0.5, -0.2);
-  const grille = box(0.9, 0.42, 0.06, chrome);
-  grille.position.set(0, 0.86, 2.37);
-  const bf = box(2.0, 0.14, 0.14, chrome);
-  bf.position.set(0, 0.55, 2.42);
-  const bb = bf.clone();
-  bb.position.z = -2.42;
-  g.add(body, hood, cabin, win, trunk, board, grille, bf, bb);
-  const fender = new THREE.CylinderGeometry(0.55, 0.55, 0.36, 12, 1, false, 0, Math.PI);
-  const wheels = [];
-  for (const [x, z] of [[-0.92, 1.45], [0.92, 1.45], [-0.92, -1.5], [0.92, -1.5]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 14), black);
-    w.rotation.z = Math.PI / 2;
-    const holder = new THREE.Group();
-    holder.position.set(x, 0.42, z);
-    holder.add(w);
-    g.add(holder);
-    wheels.push({ holder, w, front: z > 0 });
-    const f = new THREE.Mesh(fender, paint);
-    f.rotation.z = Math.PI / 2;
-    f.rotation.y = Math.PI / 2;
-    f.position.set(x * 1.02, 0.62, z);
-    g.add(f);
+  put(1.78, 0.48, 4.15, paint, 0, 0.72, 0);
+  put(1.5, 0.18, 1.45, paint, 0, 1.02, 1.2);
+  put(1.55, 0.58, 1.85, paint, 0, 1.22, -0.35);
+  put(1.45, 0.12, 0.85, paint, 0, 1.02, -1.85);
+  put(0.22, 0.06, 1.55, paint, -0.98, 0.5, 0);
+  put(0.22, 0.06, 1.55, paint, 0.98, 0.5, 0);
+  const wind = put(1.42, 0.4, 0.05, GLASS, 0, 1.28, 0.55);
+  wind.rotation.x = -0.28;
+  wind.userData.noShadow = true;
+  const back = put(1.35, 0.32, 0.05, GLASS, 0, 1.26, -1.22);
+  back.userData.noShadow = true;
+  for (const x of [-0.8, 0.8]) {
+    const side = put(0.05, 0.32, 0.85, GLASS, x, 1.28, -0.35);
+    side.userData.noShadow = true;
   }
-  const hl = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
+  put(0.85, 0.4, 0.06, CHROME, 0, 0.82, 2.1);
+  slats(g, 0, 0.82, 2.14, 0.62, 0.32, 6, CHROME, true);
+  put(1.9, 0.1, 0.12, CHROME, 0, 0.5, 2.16);
+  put(1.85, 0.1, 0.12, CHROME, 0, 0.5, -2.12);
+  for (const [x, z] of [[-1.0, 1.4], [1.0, 1.4], [-1.0, -1.45], [1.0, -1.45]]) fender(g, x, 0.62, z, paint, 0.48);
   for (const x of [-0.62, 0.62]) {
-    const l = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), hl);
-    l.position.set(x, 1.0, 2.3);
-    g.add(l);
-    const t = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
-    t.position.set(x, 0.95, -2.42);
-    g.add(t);
+    roundLamp(g, x, 0.78, 2.16, 0.12, LAMP);
+    roundLamp(g, x, 0.78, -2.14, 0.07, TAIL);
   }
-  g.userData.wheels = wheels;
+  addWheels(g, [[-0.95, 1.42, true], [0.95, 1.42, true], [-0.95, -1.48, false], [0.95, -1.48, false]], 0.4, 0.26);
   return g;
 }
 
@@ -589,7 +646,7 @@ export class Car {
     this.accel = accels[type] || 13;
     this.color = color;
     this.mesh.rotation.order = "YXZ";
-    this.mesh.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.mesh.traverse((o) => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(this.mesh);
     this.sync(0);
   }
