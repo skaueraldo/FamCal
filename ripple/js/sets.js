@@ -167,6 +167,10 @@ function addRally(add) {
       hair: i % 2 ? 0x3a2a1a : 0x6a5a48,
     }), x, z, 0);
     m.body.add(signBoard("VOTES FOR WOMEN"));
+    m.armL.rotation.x = m.armR.rotation.x = -2.15;
+    m.armL.rotation.z = 0.25;
+    m.armR.rotation.z = -0.25;
+    m.posed = true;
   }
 }
 

@@ -86,6 +86,14 @@ class State {
   }
   set(f) { this.flags.add(f); }
   has(f) { return this.flags.has(f); }
+  reset() {
+    this.cover = 60;
+    this.flags = new Set();
+    this.items = [];
+    this.exposed = false;
+    ui.setCover(this.cover);
+    ui.setEvidence(0);
+  }
 }
 let S = new State();
 ui.setCover(S.cover);
@@ -793,7 +801,7 @@ const stages = {
     return {
       title: "Save the World",
       objective: [
-        "Women are outside. The bill is inside.",
+        "Find a way in.",
         "Sneak in on the *left side* path.",
         "Or walk up to a guard. Talk your way in, or pay him.",
       ],
@@ -825,8 +833,13 @@ const stages = {
         const seen = !player.car && guards.some((g) => g.sees(player.pos));
         ui.detect(seen ? 0.45 : 0);
         women.forEach((m, i) => {
-          m.body.position.y = Math.sin(gameTime * 1.6 + i) * 0.03;
-          if (m.armR) m.armR.rotation.x = -0.4 + Math.sin(gameTime * 2 + i) * 0.08;
+          const s = Math.sin(gameTime * 3.1 + i);
+          m.body.position.y = Math.abs(Math.sin(gameTime * 2.4 + i)) * 0.045;
+          m.armL.rotation.x = -2.15 + s * 0.22;
+          m.armR.rotation.x = -2.15 - s * 0.22;
+          m.armL.rotation.z = 0.25;
+          m.armR.rotation.z = -0.25;
+          if (m.head) m.head.rotation.x = -0.12 + s * 0.06;
         });
       },
       cleanup: () => {
@@ -1235,6 +1248,7 @@ function tick(dt) {
     cinema.update(dt);
     pressed.clear();
     updateWorld(dt);
+    hearCrowd();
     renderer.shadowMap.autoUpdate = true;
     render();
     return;
@@ -1248,6 +1262,7 @@ function tick(dt) {
   }
   pressed.clear();
   updateWorld(paused ? 0 : dt);
+  hearCrowd();
   updateCamera(dt);
   drawMinimap();
   render();
@@ -1327,13 +1342,14 @@ function voteScreen() {
       h("button", { class: "btn back", onclick: startScreen, title: "Back" }, "↩"),
       h("div", { class: "eyebrow" }, "Washington, D.C. 1919"),
       h("h2", {}, "Save the World"),
-      h("p", { class: "brief" }, "You land outside Congress. Women are there. They want the vote. A bill inside would stop that. Get in. Talk the men into voting no. If the bill dies, you saved the world."),
+      h("p", { class: "brief" }, "You start outside Congress, away from the city. Women are shouting. They want the vote. A bill inside would let them vote. Find a way in. Talk the men into voting no. If the bill dies, women cannot vote, and you saved the world."),
       h("div", { class: "note" }, "You can sneak around the left side. You can talk your way in. You can pay a guard. Then you have to convince the men inside."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-vote", onclick: beginVote }, "Begin")));
 }
 
 function begin() {
+  S.reset();
   started = true;
   missionKills = 0;
   combo = 0;
@@ -1354,6 +1370,7 @@ function begin() {
 }
 
 function beginVote() {
+  S.reset();
   started = true;
   missionKills = 0;
   combo = 0;
@@ -1363,10 +1380,36 @@ function beginVote() {
   ui.hideHud(false);
   audio.unlock();
   audio.music("suffrage");
-  audio.crowd(true);
   setRobe(false);
+  teleport(LM.congressSpawn.x, LM.congressSpawn.z, 0);
+  audio.crowd(true);
   lockPointer();
   openDialogue("vote_intro");
+}
+
+function hearCrowd() {
+  if (!audio.crowdActive()) return;
+  const node = cinema.node;
+  const inside = node === "vote_chamber" || node === "vote_won" || node === "vote_lost" || player.model.root.position.y < -20;
+  const p = cinema.active ? camera.position : (player.car ? player.car.pos : player.pos);
+  audio.crowdHear(Math.hypot(p.x - LM.congress.x, p.z - (LM.congress.z - 36)), inside);
+}
+
+function backToMenu() {
+  ended = false;
+  endingNow = false;
+  pauseMenu = false;
+  paused = true;
+  started = false;
+  audio.crowd(false);
+  audio.engine(null);
+  audio.setIntensity(0);
+  ui.hideHud(true);
+  startScreen();
+}
+
+function returnButton() {
+  return h("button", { class: "btn return-corner", onclick: backToMenu }, "Return");
 }
 
 function pause() {
@@ -1417,6 +1460,7 @@ function finish(exposed) {
   const label = { none: "History stayed the same.", minor: "History changed a little.", major: "History changed a lot." }[end.drift];
   const li = (t) => h("li", {}, ...ui.fmt(t));
   ui.overlay(
+    returnButton(),
     h("div", { class: "screen" },
       h("div", { class: `drift ${end.drift}` }, label),
       h("h2", {}, end.title),
@@ -1439,12 +1483,13 @@ function finishVote(won) {
   audio.engine(null);
   audio.sfx(won ? "item" : "down");
   ui.overlay(
+    returnButton(),
     h("div", { class: "screen" },
       h("div", { class: `drift ${won ? "minor" : "major"}` }, won ? "You saved the world." : "The bill passed."),
-      h("h2", {}, won ? "The bill is dead." : "Women stay shut out."),
+      h("h2", {}, won ? "The bill is dead." : "Women can vote."),
       h("p", { style: "font-family:var(--serif);font-style:italic;font-size:19px" }, won
-        ? "The men voted no. The bill that would stop women from voting is dead. Women can get the vote. You saved the world."
-        : "You told them you did not care. They passed the bill. Women stay shut out. The world is not saved."),
+        ? "The men voted no. The bill that would let women vote is dead. Women cannot vote. You saved the world."
+        : "You told them you did not care. They passed the bill. Women can vote. The world is not saved."),
       h("button", { class: "btn primary", onclick: () => location.reload() }, "Play again")));
 }
 

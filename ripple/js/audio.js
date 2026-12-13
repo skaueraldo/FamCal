@@ -201,15 +201,31 @@ export function setIntensity(v) {
 
 let crowdTimer = null;
 let crowdGain = null;
+let crowdLevel = 0;
+
+export function crowdAmount(dist, inside) {
+  if (inside) return 0;
+  const near = 6;
+  const far = 52;
+  if (dist >= far) return 0;
+  const u = Math.min(1, Math.max(0, (far - dist) / (far - near)));
+  return u * u;
+}
+
+export function crowdActive() {
+  return !!crowdTimer;
+}
+
 export function crowd(on) {
   if (!on) {
     if (crowdTimer) clearInterval(crowdTimer);
     crowdTimer = null;
+    crowdLevel = 0;
     if (crowdGain && ctx) {
       const t = ctx.currentTime;
       crowdGain.gain.cancelScheduledValues(t);
       crowdGain.gain.setValueAtTime(crowdGain.gain.value, t);
-      crowdGain.gain.linearRampToValueAtTime(0.0001, t + 0.4);
+      crowdGain.gain.linearRampToValueAtTime(0.0001, t + 0.25);
     }
     return;
   }
@@ -217,14 +233,35 @@ export function crowd(on) {
   crowdGain = ctx.createGain();
   crowdGain.gain.value = 0.0001;
   crowdGain.connect(sfxBus);
-  crowdGain.gain.linearRampToValueAtTime(0.42, ctx.currentTime + 1.2);
+  crowdLevel = 0;
   crowdTimer = setInterval(() => {
-    if (!ctx || muted) return;
+    if (!ctx || muted || crowdLevel < 0.02) return;
     const t = ctx.currentTime;
-    noise(crowdGain, { start: t, dur: 0.28, gain: 0.14, band: 420 + Math.random() * 640, q: 0.6 });
-    noise(crowdGain, { start: t + 0.08, dur: 0.22, gain: 0.08, band: 900 + Math.random() * 500, q: 0.8 });
-    if (Math.random() < 0.35) tone(crowdGain, { freq: 220 + Math.random() * 90, start: t, type: "sawtooth", gain: 0.015, attack: 0.04, release: 0.2, filter: 1100 });
-  }, 160);
+    noise(crowdGain, { start: t, dur: 0.2, gain: 0.11, band: 320 + Math.random() * 180, q: 1.6 });
+    noise(crowdGain, { start: t + 0.04, dur: 0.16, gain: 0.07, band: 780 + Math.random() * 420, q: 1.3 });
+    if (Math.random() < 0.62) {
+      tone(crowdGain, {
+        freq: 175 + Math.random() * 190,
+        start: t,
+        type: "sawtooth",
+        gain: 0.02 + Math.random() * 0.015,
+        attack: 0.04,
+        release: 0.14 + Math.random() * 0.16,
+        filter: 850 + Math.random() * 700,
+      });
+    }
+  }, 130);
+}
+
+export function crowdHear(dist, inside) {
+  if (!crowdGain || !ctx) return;
+  const target = crowdAmount(dist, inside);
+  crowdLevel += (target - crowdLevel) * 0.18;
+  const now = ctx.currentTime;
+  const vol = Math.max(0.0001, crowdLevel * 0.62);
+  crowdGain.gain.cancelScheduledValues(now);
+  crowdGain.gain.setValueAtTime(Math.max(0.0001, crowdGain.gain.value), now);
+  crowdGain.gain.linearRampToValueAtTime(vol, now + 0.08);
 }
 
 export function sfx(name) {

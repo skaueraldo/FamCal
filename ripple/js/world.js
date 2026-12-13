@@ -1003,6 +1003,21 @@ function buildCongress(scene) {
     scene.add(flag);
     circles.push({ x: c.x + s * 20, z: c.z - d / 2 - 4, r: 0.2 });
   }
+  const wallM = new THREE.MeshLambertMaterial({ color: 0xc8c2b4 });
+  const x0 = c.x - 70, x1 = c.x + 70, z0 = c.z - 88, z1 = c.z + 36;
+  const wall = (x, z, w, d) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 1.15, d), wallM);
+    mesh.position.set(x, 0.58, z);
+    scene.add(mesh);
+  };
+  wall((x0 + x1) / 2, z0, x1 - x0, 1.2);
+  wall((x0 + x1) / 2, z1, x1 - x0, 1.2);
+  wall(x0, (z0 + z1) / 2, 1.2, z1 - z0);
+  wall(x1, (z0 + z1) / 2, 1.2, z1 - z0);
+  addBox(x0 - 0.6, x1 + 0.6, z0 - 0.8, z0 + 0.8);
+  addBox(x0 - 0.6, x1 + 0.6, z1 - 0.8, z1 + 0.8);
+  addBox(x0 - 0.8, x0 + 0.8, z0, z1);
+  addBox(x1 - 0.8, x1 + 0.8, z0, z1);
 }
 
 function buildMountain(scene) {

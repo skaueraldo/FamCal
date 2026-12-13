@@ -135,6 +135,7 @@ body.in-cinema #hud, body.in-cinema #toasts, body.in-cinema #pops, body.in-cinem
 .mission-row:hover .m-name { color: var(--warm); }
 .brief { color: var(--ink); font-size: 17px; line-height: 1.55; max-width: 540px; margin: 4px 0 18px; }
 .btn.back { display: block; font-size: 26px; line-height: 1; color: var(--ink); margin: 0 0 8px; padding: 0; border: 0; }
+.return-corner { position: fixed; top: 18px; right: 22px; z-index: 60; margin: 0; padding: 4px 0; font-size: 16px; }
 .screen p { color: var(--dim); line-height: 1.6; }
 .btn { display: inline-block; border: 0; border-bottom: 1px solid rgba(236, 230, 216, 0.3); background: none; padding: 8px 2px; margin: 6px 26px 6px 0; cursor: pointer; font-size: 18px; }
 .btn:hover { border-color: var(--warm); color: #fff; }
