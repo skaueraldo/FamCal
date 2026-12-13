@@ -562,7 +562,7 @@ export class Car {
     this.radius = BODY_R;
     this.kind = "parked";
     const tops = { supercar: 68, sedan: 30, pickup: 27, van: 23, tractor: 12 };
-    const accels = { supercar: 36, sedan: 13, pickup: 11, van: 9, tractor: 5 };
+    const accels = { supercar: 48, sedan: 20, pickup: 16, van: 13, tractor: 6 };
     this.topSpeed = tops[type] || 30;
     this.accel = accels[type] || 13;
     this.color = color;
@@ -575,16 +575,16 @@ export class Car {
   }
   drive(dt, { throttle = 0, brake = 0, steer = 0, handbrake = false }, maxSpeed = 30) {
     const rough = offroad(this.pos.x, this.pos.z);
-    if (throttle > 0) this.speed += (this.speed < 0 ? 22 : this.accel) * throttle * dt;
-    if (brake > 0) this.speed -= (this.speed > 0.5 ? 24 : 8) * brake * dt;
-    if (!throttle && !brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 3 * dt);
-    this.speed -= this.speed * (rough ? 0.9 : 0.12) * dt;
-    if (handbrake) this.speed *= 1 - 2.2 * dt;
-    this.speed = Math.max(-9, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
+    if (throttle > 0) this.speed += (this.speed < 0 ? 28 : this.accel) * throttle * dt;
+    if (brake > 0) this.speed -= (this.speed > 0.5 ? 38 : 12) * brake * dt;
+    if (!throttle && !brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 4 * dt);
+    this.speed -= this.speed * (rough ? 0.9 : 0.1) * dt;
+    if (handbrake) this.speed *= 1 - 2.8 * dt;
+    this.speed = Math.max(-11, Math.min(rough ? maxSpeed * 0.55 : maxSpeed, this.speed));
     const sport = this.type === "supercar";
-    const maxSteer = sport ? 0.48 : 0.42;
-    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 4.2);
-    const maxYaw = (sport ? 1 : 0.7) / (1 + Math.abs(this.speed) / 34);
+    const maxSteer = sport ? 0.58 : 0.52;
+    this.steer += (steer * maxSteer - this.steer) * Math.min(1, dt * 12);
+    const maxYaw = (sport ? 1.4 : 1.12) / (1 + Math.abs(this.speed) / 52);
     const yaw = (this.steer / maxSteer) * maxYaw * Math.sign(this.speed || 0);
     this.heading += yaw * dt * (handbrake ? 1.35 : 1);
     const f = this.forward();

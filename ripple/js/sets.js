@@ -496,7 +496,11 @@ export function buildSet(name, ctx) {
     case "room": {
       const R = interiors.R;
       interiors.room.visible = true;
-      cleanups.push(() => (interiors.room.visible = false));
+      if (S.has("hasRobe")) ctx.setRobe(false);
+      cleanups.push(() => {
+        interiors.room.visible = false;
+        if (S.has("hasRobe")) ctx.setRobe(true);
+      });
       perk(R.x - 1.45, R.z + 0.2, Math.PI / 2, R.y + 0.18);
       sit(player.model);
       actors.perkins.headY = 1.3;

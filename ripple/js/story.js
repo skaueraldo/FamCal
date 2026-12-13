@@ -205,7 +205,6 @@ export const nodes = {
     ],
     choices: [
       { label: "Drive out and warn him tonight", say: "Where did I put the keys.", then: "warn" },
-      { label: "Call the police", do: (s) => s.set("calledPolice"), then: "police" },
       { label: "Ride with the KKK", after: [["jarvis", "Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
     ],
   },

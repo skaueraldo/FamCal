@@ -214,14 +214,14 @@ const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2
 cars.push(myCar);
 const cityType = () => { const n = rand(); return n < 0.58 ? "sedan" : n < 0.78 ? "pickup" : n < 0.92 ? "van" : "sedan"; };
 const SUPER_COLORS = [0xc8102e, 0xf4f4f4, 0xe2b00a, 0x14171c, 0x1d4e89, 0xc5ccd4];
-for (let k = 0; k < 24; k++) {
-  const i = k % N, j = (Math.floor(k * 3) + 1) % N;
+for (let k = 0; k < 192; k++) {
+  const i = k % N, j = Math.floor(k / N) % N;
   const fast = k % 5 === 0;
   const car = new Car(scene, fast ? SUPER_COLORS[k % SUPER_COLORS.length] : CAR_COLORS[k % CAR_COLORS.length], 0, 0, 0, fast ? "supercar" : cityType());
   cars.push(car);
   traffic.push(new Traffic(car, i, j, rand));
 }
-for (let k = 0; k < 12; k++) {
+for (let k = 0; k < 32; k++) {
   const b = blockCenter(Math.floor(rand() * N), Math.floor(rand() * N));
   const side = rand() < 0.5 ? 1 : -1;
   cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2, cityType()));
@@ -237,7 +237,7 @@ const superSpots = [
 for (const [x, z, heading, color] of superSpots) cars.push(new Car(scene, color, x, z, heading, "supercar"));
 cars.push(new Car(scene, 0x3e6a34, 16, HALF + 90, 0, "tractor"));
 cars.push(new Car(scene, 0xc4a24a, HALF + 140, 8, Math.PI / 2, "tractor"));
-for (let k = 0; k < 58; k++) peds.push(new Ped(scene, Math.floor(rand() * N), Math.floor(rand() * N), rand));
+for (let k = 0; k < 448; k++) peds.push(new Ped(scene, k % N, Math.floor(k / N) % N, rand));
 const fleeing = [];
 
 // portal
@@ -362,6 +362,7 @@ const cinema = createCinema({
     S.set("hasRobe");
     setRobe(true);
   },
+  setRobe,
   onThen: (id) => setStage(id),
   onExposed: () => finish(true),
   markEnding: () => { endingNow = true; },
@@ -463,24 +464,34 @@ function voteSign() {
 }
 function rallyCrowd() {
   const c = LM.congress;
-  const dresses = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x5a3a4a, 0x4a3a2a];
+  const dresses = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x5a3a4a, 0x4a3a2a, 0x6a3a2a, 0x243044];
   const skins = [0xe6c0a0, 0xc89f7d, 0xd9b08c, 0x8d5f3e, 0x6e4a30, 0x5c3a24];
   const women = [];
-  for (let i = 0; i < 14; i++) {
-    const a = -1.15 + (i / 13) * 2.3;
-    const m = makeHuman({
-      skirt: true,
-      hat: i % 5 === 0,
-      hatColor: 0x2a2a2a,
-      hairStyle: "rolls",
-      coat: dresses[i % dresses.length],
-      skin: skins[i % skins.length],
-      hair: i % 2 ? 0x3a2a1a : 0x6a5a48,
-    });
-    m.root.position.set(c.x + Math.sin(a) * (7 + (i % 3) * 2.5), 0, c.z - 36 - (i % 2) * 1.8);
-    m.body.add(voteSign());
-    scene.add(m.root);
-    women.push(m);
+  const gap = 2.55;
+  let i = 0;
+  for (let z = c.z - 60; z <= c.z - 24; z += gap) {
+    for (let x = c.x - 14; x <= c.x + 20; x += gap) {
+      if (Math.abs(x - c.x) < 3 && z > c.z - 32) continue;
+      const jx = ((i * 17) % 7) * 0.11 - 0.33;
+      const jz = ((i * 13) % 5) * 0.13 - 0.26;
+      const m = makeHuman({
+        skirt: true,
+        hat: i % 6 === 0,
+        hatColor: 0x2a2a2a,
+        hairStyle: i % 3 === 0 ? "rolls" : "short",
+        coat: dresses[i % dresses.length],
+        skin: skins[i % skins.length],
+        hair: i % 2 ? 0x3a2a1a : 0x6a5a48,
+      });
+      const px = x + jx;
+      const pz = z + jz;
+      m.root.position.set(px, 0, pz);
+      m.root.rotation.y = Math.atan2(c.x - px, (c.z - 16) - pz);
+      if (i % 3 === 0) m.body.add(voteSign());
+      scene.add(m.root);
+      women.push(m);
+      i++;
+    }
   }
   return women;
 }
