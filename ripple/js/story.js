@@ -1,18 +1,18 @@
 // Line format: [who, text, cam?]. who "~" is an action caption, "!" a caption with a content warning bar.
 export const CAST = {
-  perkins: "Perkins",
+  perkins: "Perkins (you)",
   jarvis: "Jarvis (AI assistant)",
-  barnett: "Coy Barnett",
-  nighthawk: "The Night Hawk",
-  cyclops: "Lyle Pruitt",
-  earl: "Earl",
-  secretary: "Dewey",
-  reid: "Thomas Reid",
-  mae: "Mae Reid",
-  sergeant: "Desk sergeant (phone)",
-  clerk: "Clerk",
-  hal: "Hal Mercer",
-  duke: "Dan Duke",
+  barnett: "Coy Barnett (signs men up)",
+  nighthawk: "The Night Hawk (at the fire)",
+  cyclops: "Lyle Pruitt (runs the meeting)",
+  earl: "Earl (KKK leader)",
+  secretary: "Dewey (keeps the book)",
+  reid: "Thomas Reid (Black guy)",
+  mae: "Mae Reid (his wife)",
+  sergeant: "Desk sergeant (on the phone)",
+  clerk: "Clerk (sends the wire)",
+  hal: "Hal Mercer (newspaper)",
+  duke: "Dan Duke (the lawyer)",
   guard: "Guard",
   speaker: "Congressman Hale",
 };
@@ -180,7 +180,7 @@ export const nodes = {
     choices: [
       { label: "Drive out and warn him tonight", say: "Where did I put the keys.", then: "warn" },
       { label: "Call the police", do: (s) => s.set("calledPolice"), then: "police" },
-      { label: "Ride with them", after: [["jarvis", "Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
+      { label: "Ride with the KKK", after: [["jarvis", "Okay."]], do: (s) => { s.set("rode"); s.add(15); }, then: "ride" },
     ],
   },
 
@@ -239,6 +239,7 @@ export const nodes = {
       ["!", "Two of them drag Thomas Reid off the porch and down to the fire.", "drag"],
       ["!", "They throw him into the fire.", "pyre"],
       ["earl", "He wanted the courthouse. He can have the fire.", "earl"],
+      ["~", "Mae and the kids stand and look at the fire.", "family"],
     ],
     choices: [
       { label: "Pull him off the fire", say: "Get your hands off him.", do: (s) => { s.set("saved"); s.give("witness"); }, go: "k_saved" },
@@ -252,6 +253,7 @@ export const nodes = {
       ["!", "You get between them and the fire and pull Reid out. His shirt is burned. He is alive.", "save"],
       ["earl", "Perkins. You just ended yourself."],
       ["~", "He gets Mae and the kids into the trees. The men in the hoods let him go. They will not let you go."],
+      ["~", "They stop once and look back at the fire.", "family"],
       ["jarvis", "Get to the car. I am bringing you home."],
     ],
     choices: [{ do: (s) => s.add(-20), finish: true }],
@@ -260,9 +262,9 @@ export const nodes = {
   k_burned: {
     set: "ride",
     lines: [
-      ["~", "Mae is screaming on the porch. The kids are at the window.", "window"],
       ["~", "You stay by the car.", "perkins"],
       ["jarvis", "John. Get out of there."],
+      ["~", "Mae and the kids stand and look at the fire.", "family"],
     ],
     choices: [{ do: (s) => s.add(10), finish: true }],
   },

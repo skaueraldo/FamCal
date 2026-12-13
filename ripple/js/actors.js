@@ -18,9 +18,9 @@ const COATS = [0x3a3a40, 0x4a3a2c, 0x2c3a4a, 0x5a4a3a, 0x6b5a48, 0x2a2f2a, 0x7a6
 const DRESSES = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x8a5a4a];
 
 const SHAPE = {
-  slim: { hip: 0.112, waist: 0.100, chest: 0.122, shoulder: 0.142 },
-  average: { hip: 0.132, waist: 0.118, chest: 0.145, shoulder: 0.164 },
-  broad: { hip: 0.150, waist: 0.138, chest: 0.168, shoulder: 0.190 },
+  slim: { hip: 0.070, waist: 0.050, chest: 0.082, shoulder: 0.094, belly: 0, depth: 0.50, limb: 0.50 },
+  average: { hip: 0.132, waist: 0.118, chest: 0.145, shoulder: 0.164, belly: 0.08, depth: 0.78, limb: 1 },
+  broad: { hip: 0.228, waist: 0.262, chest: 0.210, shoulder: 0.248, belly: 1, depth: 1.24, limb: 2.05 },
 };
 
 const skinMats = new Map();
@@ -39,7 +39,7 @@ export function makeHuman(opts = {}) {
   const { tieColor = skirt ? coat : 0x5a2a24, hair = 0x2a1f16, hairStyle } = opts;
   const base = SHAPE[opts.build] || SHAPE.average;
   const shape = skirt
-    ? { hip: base.hip * 1.02, waist: base.waist * 0.9, chest: base.chest * 0.9, shoulder: base.shoulder * 0.9 }
+    ? { ...base, hip: base.hip * 1.02, waist: base.waist * 0.9, chest: base.chest * 0.9, shoulder: base.shoulder * 0.9, belly: base.belly * 0.35 }
     : base;
   const style = hairStyle === "bald" ? "bald" : (hairStyle || (skirt ? "rolls" : "short"));
   const skinM = skinMat(skin);
@@ -114,7 +114,8 @@ export function makeHuman(opts = {}) {
     if (hat) addHat(head, hatColor);
   }
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.07, 12), robed ? lam(0xe9e4d8) : darker);
+  const neckR = 0.040 + shape.limb * 0.016;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(neckR, neckR + 0.008, 0.07, 12), robed ? lam(0xe9e4d8) : darker);
   neck.position.y = 1.49;
   body.add(neck);
 
@@ -126,9 +127,15 @@ export function makeHuman(opts = {}) {
     new THREE.Vector2(shape.shoulder * 0.72, 0.48),
     new THREE.Vector2(0.05, 0.52),
   ], 16), coatM);
-  torso.scale.set(1.58, 1, 0.78);
+  torso.scale.set(1.58, 1, shape.depth);
   torso.position.y = 0.94;
   body.add(torso);
+  if (!robed && shape.belly > 0.4) {
+    const gut = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), coatM);
+    gut.scale.set(1.45, 0.92, 1.05);
+    gut.position.set(0, 1.02, 0.13);
+    body.add(gut);
+  }
 
   if (!robed && !skirt) {
     const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.01), lam(opts.shirt || 0xe7e1d6));
@@ -144,11 +151,11 @@ export function makeHuman(opts = {}) {
 
   const armOf = (s) => {
     const arm = new THREE.Group();
-    arm.position.set(s * shape.shoulder * 1.32, 1.38, 0);
+    arm.position.set(s * (shape.shoulder * 1.32 + Math.max(0, shape.limb - 1) * 0.16), 1.38, 0);
     arm.rotation.z = s * 0.04;
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.22, 4, 8), coatM);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052 * shape.limb, 0.22, 4, 8), coatM);
     upperArm.position.y = -0.14;
-    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.18, 4, 8), coatM);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044 * shape.limb, 0.18, 4, 8), coatM);
     fore.position.y = -0.40;
     const hand = new THREE.Group();
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), handM);
@@ -167,10 +174,10 @@ export function makeHuman(opts = {}) {
   const legOf = (s) => {
     const leg = new THREE.Group();
     if (!skirt) {
-      leg.position.set(s * 0.09, 0.96, 0);
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.074, 0.32, 4, 8), pantsM);
+      leg.position.set(s * (0.075 + shape.hip * 0.55), 0.96, 0);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.074 * shape.limb, 0.32, 4, 8), pantsM);
       thigh.position.y = -0.24;
-      const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.34, 4, 8), pantsM);
+      const calf = new THREE.Mesh(new THREE.CapsuleGeometry(0.056 * shape.limb, 0.34, 4, 8), pantsM);
       calf.position.y = -0.64;
       const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.09, 4, 8), lam(0x1a1612));
       shoe.rotation.x = Math.PI / 2;
@@ -194,7 +201,8 @@ export function makeHuman(opts = {}) {
     torso.visible = false;
     legL.visible = false;
     legR.visible = false;
-    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.52, 1.55, 12), lam(0xe9e4d8));
+    const robeW = 0.72 + shape.limb * 0.3;
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * robeW, 0.48 * robeW, 1.55, 12), lam(0xe9e4d8));
     robe.position.y = 0.78;
     body.add(robe);
     root.userData.robe = true;

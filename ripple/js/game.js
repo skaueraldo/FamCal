@@ -206,14 +206,14 @@ const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2
 cars.push(myCar);
 const cityType = () => { const n = rand(); return n < 0.58 ? "sedan" : n < 0.78 ? "pickup" : n < 0.92 ? "van" : "sedan"; };
 const SUPER_COLORS = [0xc8102e, 0xf4f4f4, 0xe2b00a, 0x14171c, 0x1d4e89, 0xc5ccd4];
-for (let k = 0; k < 16; k++) {
-  const i = Math.floor(rand() * N), j = Math.floor(rand() * N);
-  const fast = k % 4 === 0;
+for (let k = 0; k < 24; k++) {
+  const i = k % N, j = (Math.floor(k * 3) + 1) % N;
+  const fast = k % 5 === 0;
   const car = new Car(scene, fast ? SUPER_COLORS[k % SUPER_COLORS.length] : CAR_COLORS[k % CAR_COLORS.length], 0, 0, 0, fast ? "supercar" : cityType());
   cars.push(car);
   traffic.push(new Traffic(car, i, j, rand));
 }
-for (let k = 0; k < 8; k++) {
+for (let k = 0; k < 12; k++) {
   const b = blockCenter(Math.floor(rand() * N), Math.floor(rand() * N));
   const side = rand() < 0.5 ? 1 : -1;
   cars.push(new Car(scene, CAR_COLORS[(k + 3) % CAR_COLORS.length], b.x + (rand() - 0.5) * 50, b.z + side * 37.2, Math.PI / 2, cityType()));

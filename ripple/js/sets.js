@@ -460,10 +460,12 @@ export function buildSet(name, ctx) {
         add("earl", LOOKS.robed(), f.x - 2.2, f.z - 13, { x: f.x, z: f.z - 7 });
         add("reid", null, f.x, f.z - 6.6, Math.PI, 0.45);
         add("mae", null, f.x + 3.4, f.z - 5.4, Math.PI, 0.45);
+        const kids = [];
         for (const [dx, sc] of [[2.4, 0.55], [3.9, 0.62]]) {
           const kid = randomCivilian();
           add(null, kid, f.x + dx, f.z - 5.3, Math.PI, 0.45);
           kid.root.scale.setScalar(sc);
+          kids.push(kid);
         }
         const holders = [[-1, -11.2], [1.4, -10.8], [0.4, -12.6], [-3.4, -11.4], [3.2, -13]].map(([dx, dz]) => add(null, LOOKS.robed(), f.x + dx, f.z + dz, { x: f.x - 0.4, z: f.z - 11.6 }));
         const strapScene = () => {
@@ -536,7 +538,26 @@ export function buildSet(name, ctx) {
           holders[0].armL.rotation.x = holders[0].armR.rotation.x = -0.9;
           holders[1].armL.rotation.x = holders[1].armR.rotation.x = -0.9;
         };
+        const familyScene = () => {
+          const spots = [
+            [actors.mae, 1.6, 5.4],
+            [kids[0], 2.9, 5.8],
+            [kids[1], 0.4, 5.9],
+          ];
+          for (const [m, dx, dz] of spots) {
+            const x = fx + dx;
+            const z = fz + dz;
+            m.root.position.set(x, 0, z);
+            m.root.rotation.y = Math.atan2(fx - x, fz - z);
+            m.body.rotation.x = 0.06;
+            m.armL.rotation.x = 0.15;
+            m.armR.rotation.x = 0.15;
+            m.posed = true;
+          }
+        };
         cams.wide = shot([fx + 1.5, 3.4, fz + 9.5], [fx, 1.5, fz], [fx + 1.2, 3.1, fz + 8.2], 52);
+        cams.family = { ...shot([fx + 4.2, 2.7, fz + 11.2], [fx + 1.1, 1.15, fz + 2.4], [fx + 3.8, 2.5, fz + 10.2], 48, 4), enter: familyScene };
+        cams.choice = cams.family;
         cams.drag = { ...shot([fx + 4.6, 1.8, fz + 6.8], [fx, 1.25, fz + 1.6], [fx + 4.1, 1.7, fz + 6], 42), enter: dragScene };
         cams.pyre = { ...shot([fx + 6.2, 2.5, fz + 1.4], [fx - 0.2, 1.15, fz + 0.9], [fx + 5.6, 2.35, fz + 1.2], 48, 2.2), enter: throwScene };
         cams.save = { ...shot([fx + 4.8, 1.7, fz + 7.2], [fx + 0.7, 1.2, fz + 2.2], [fx + 4.2, 1.65, fz + 6.4], 40), enter: saveScene };
@@ -650,7 +671,7 @@ export function buildSet(name, ctx) {
       cams.wide = shot([pp.x + Math.sin(h) * 7 + Math.cos(h) * 3, 3.2, pp.z + Math.cos(h) * 7 - Math.sin(h) * 3], [pp.x, 1.2, pp.z], [pp.x + Math.sin(h) * 6, 2.6, pp.z + Math.cos(h) * 6], 50);
     }
   }
-  cams.choice = actors.perkins && cams.wide ? presentChoice(actors.perkins, cams.wide) : (cams.perkins || cams.wide);
+  if (!cams.choice) cams.choice = actors.perkins && cams.wide ? presentChoice(actors.perkins, cams.wide) : (cams.perkins || cams.wide);
   return {
     name,
     actors,

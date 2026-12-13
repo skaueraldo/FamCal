@@ -140,6 +140,65 @@ function rng(seed) {
   };
 }
 
+function signTex(text, fg, bg) {
+  const tex = canvasTex(512, 128, (g, w, h) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = fg;
+    let size = 58;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.font = `bold ${size}px Georgia, serif`;
+    while (g.measureText(text).width > w - 36 && size > 26) {
+      size -= 2;
+      g.font = `bold ${size}px Georgia, serif`;
+    }
+    g.fillText(text, w / 2, h / 2);
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(1, 1);
+  return tex;
+}
+
+function addShopSign(scene, text, x, z, bw, bd, face, sign, y) {
+  const boardW = Math.min(Math.max(text.length * 0.38, 3.4), face === "z" ? bw * 0.86 : bd * 0.86);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(boardW, 0.95), new THREE.MeshLambertMaterial({ map: signTex(text, "#f6e7a8", "#1a120c") }));
+  if (face === "z") {
+    board.position.set(x, y, z + sign * (bd / 2 + 0.06));
+    board.rotation.y = sign > 0 ? 0 : Math.PI;
+  } else {
+    board.position.set(x + sign * (bw / 2 + 0.06), y, z);
+    board.rotation.y = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
+  }
+  scene.add(board);
+}
+
+function streetBlade(text) {
+  const mat = new THREE.MeshLambertMaterial({ map: signTex(text, "#1a1a1a", "#f4efe2") });
+  const g = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.34), mat);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.34), mat);
+  b.rotation.y = Math.PI;
+  g.add(a, b);
+  return g;
+}
+
+function roadBoard(scene, text, x, z, rot) {
+  const mat = new THREE.MeshLambertMaterial({ map: signTex(text, "#f4efe2", "#1c3a24") });
+  const g = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.15), mat);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.15), mat);
+  b.rotation.y = Math.PI;
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0x4a4038 }));
+  post.position.y = -1.15;
+  a.position.y = b.position.y = 0.15;
+  g.add(a, b, post);
+  g.position.set(x, 2.3, z);
+  g.rotation.y = rot;
+  scene.add(g);
+  circles.push({ x, z, r: 0.2 });
+}
+
 function canvasTex(w, h, draw) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -330,6 +389,8 @@ export function buildWorld(scene) {
 
   const labels = [];
   const lampSpots = [];
+  const shopNames = ["Dixie Diner", "Peach Drug", "Rose's Hats", "City Grill", "Auburn Bakery", "Five Points Soda", "Lucky Hardware", "The Lunch Room", "Marietta Cafe", "Star Shoe Repair", "Whitehall Market", "Edgewood Grill"];
+  let shopN = 0;
 
   for (let i = 0; i < N; i++)
     for (let j = 0; j < N; j++) {
@@ -373,6 +434,8 @@ export function buildWorld(scene) {
           else if (r() < 0.55) style = "store";
           else style = r() < 0.45 ? "house" : "office";
         }
+        if (i === 3 && j === 3 && lx > 0 && lz > 0) style = "cafe";
+        if (i === 4 && j === 3 && lx < 0 && lz < 0) style = "store";
         if (style === "house") { w = 15 + r() * 6; d = 13 + r() * 4; hgt = 6 + r() * 2.2; }
         if (style === "cafe") { w = 18; d = 13; hgt = 6.5; }
         if (style === "store") { w = 20 + r() * 8; d = 15; hgt = 8 + r() * 3; }
@@ -413,6 +476,10 @@ export function buildWorld(scene) {
           const awn = new THREE.Mesh(new THREE.BoxGeometry(face === "z" ? w * 0.82 : 1.3, 0.12, face === "z" ? 1.3 : d * 0.82), new THREE.MeshLambertMaterial({ color: awnings[Math.floor(r() * awnings.length)] }));
           awn.position.set(x + (face === "x" ? sign * (w / 2 + 0.45) : 0), style === "cafe" ? 3.3 : 3.6, z + (face === "z" ? sign * (d / 2 + 0.45) : 0));
           scene.add(awn);
+          const title = (i === 3 && j === 3 && lx > 0 && lz > 0) ? "Pearl's Coffee Shop"
+            : (i === 4 && j === 3 && lx < 0 && lz < 0) ? "Diddy's Club"
+            : shopNames[shopN++ % shopNames.length];
+          addShopSign(scene, title, x, z, w, d, face, sign, style === "cafe" ? 4.25 : 4.7);
           if (style === "cafe") {
             const table = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 8), new THREE.MeshLambertMaterial({ color: 0x6a5344 }));
             table.position.set(x + (face === "x" ? sign * (w / 2 + 1.3) : 1.2), 0.85, z + (face === "z" ? sign * (d / 2 + 1.3) : 1.2));
@@ -459,7 +526,6 @@ export function buildWorld(scene) {
   labels.push(["The camp", LM.cross.x, 14, LM.cross.z + 10]);
   labels.push(["Congress", LM.congress.x, 18, LM.congress.z]);
   labels.push(["Reid farm", LM.farmHouse.x, 14, LM.farmHouse.z]);
-  labels.push(["Payphone", LM.phone.x, 5, LM.phone.z]);
   for (const [t, x, y, z] of labels) {
     const s = labelSprite(t);
     s.position.set(x, y, z);
@@ -1356,18 +1422,26 @@ function buildCityDetails(scene) {
     circles.push({ x, z, r: 0.4 });
   }
 
+  const nsNames = ["Peachtree", "Forsyth", "Pryor", "Whitehall", "Luckie", "Spring", "Courtland", "Ivy", "Butler"];
+  const ewNames = ["Marietta", "Decatur", "Auburn", "Mitchell", "Hunter", "Alabama", "Edgewood", "Trinity", "Fair"];
   const signs = [];
-  for (let i = 0; i <= N; i += 2) for (let j = 0; j <= N; j += 2) signs.push(roadCenter(i) + ROAD / 2 + 1.5, roadCenter(j) + ROAD / 2 + 1.5);
-  const signPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), iron, signs.length / 2);
-  const blade = new THREE.InstancedMesh(new THREE.BoxGeometry(1.05, 0.16, 0.05), headMat, signs.length / 2);
-  for (let i = 0; i < signs.length; i += 2) {
-    m4.makeTranslation(signs[i], 1.25, signs[i + 1]);
-    signPost.setMatrixAt(i / 2, m4);
-    m4.makeTranslation(signs[i] + 0.12, 2.4, signs[i + 1]);
-    blade.setMatrixAt(i / 2, m4);
-    circles.push({ x: signs[i], z: signs[i + 1], r: 0.16 });
+  for (let i = 0; i <= N; i += 2) for (let j = 0; j <= N; j += 2) signs.push(i, j, roadCenter(i) + ROAD / 2 + 1.5, roadCenter(j) + ROAD / 2 + 1.5);
+  const signPost = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 6), iron, signs.length / 4);
+  for (let n = 0; n < signs.length; n += 4) {
+    const x = signs[n + 2], z = signs[n + 3];
+    m4.makeTranslation(x, 1.25, z);
+    signPost.setMatrixAt(n / 4, m4);
+    const ns = streetBlade(nsNames[signs[n]]);
+    ns.position.set(x, 2.55, z);
+    const ew = streetBlade(ewNames[signs[n + 1]]);
+    ew.position.set(x, 2.18, z);
+    ew.rotation.y = Math.PI / 2;
+    scene.add(ns, ew);
+    circles.push({ x, z, r: 0.16 });
   }
-  scene.add(signPost, blade);
+  scene.add(signPost);
+  roadBoard(scene, "STONE MOUNTAIN", HALF + 18, 9, -Math.PI / 2);
+  roadBoard(scene, "SOUTH ROAD", 9, HALF + 18, Math.PI);
 }
 
 export function groundHeight(x, z) {
