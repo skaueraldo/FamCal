@@ -257,6 +257,45 @@ function roadBoard(scene, text, x, z, rot) {
   circles.push({ x, z, r: 0.2 });
 }
 
+function paintUSFlag(g, x, y, w, h) {
+  const stripe = h / 13;
+  for (let i = 0; i < 13; i++) {
+    g.fillStyle = i % 2 === 0 ? "#b22234" : "#ffffff";
+    g.fillRect(x, y + i * stripe, w, stripe + 0.6);
+  }
+  const cw = w * 0.4;
+  const ch = stripe * 7;
+  g.fillStyle = "#3c3b6e";
+  g.fillRect(x, y, cw, ch);
+  g.fillStyle = "#ffffff";
+  const star = (cx, cy, r) => {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const rad = i % 2 === 0 ? r : r * 0.38;
+      const px = cx + Math.cos(a) * rad;
+      const py = cy + Math.sin(a) * rad;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+  };
+  const r = Math.min(cw, ch) / 28;
+  for (let row = 0; row < 9; row++) {
+    const count = row % 2 === 0 ? 6 : 5;
+    const sy = y + ch * (row + 1) / 10;
+    for (let col = 0; col < count; col++) {
+      const sx = x + (count === 6 ? cw * (col + 1) / 7 : cw * (col + 1.5) / 7);
+      star(sx, sy, r);
+    }
+  }
+}
+
+function usFlagTex() {
+  return canvasTex(380, 200, (g, w, h) => paintUSFlag(g, 0, 0, w, h));
+}
+
 function canvasTex(w, h, draw) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -806,31 +845,14 @@ export function strikeLamp(x, z, speed) {
 
 function clothTex(kind) {
   return canvasTex(256, 160, (g, w, h) => {
-    if (kind === "sweater") {
-      g.fillStyle = "#9c1c1c";
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = "#f4f1ea";
-      for (let i = 0; i < 5; i++) g.fillRect(0, 18 + i * 22, w, 8);
-      g.fillStyle = "#1c3a6e";
-      g.fillRect(8, 8, 70, 46);
-    } else if (kind === "shirt") {
-      g.fillStyle = "#f4f1ea";
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = "#9c1c1c";
-      g.fillRect(0, h * 0.62, w, h * 0.38);
-      g.fillStyle = "#1c3a6e";
-      g.fillRect(w * 0.62, 0, w * 0.38, h * 0.42);
-    } else {
-      g.fillStyle = "#c41e3a";
-      g.fillRect(0, 0, w, h);
-      g.fillStyle = "#1c3a6e";
-      g.fillRect(0, 0, w * 0.42, h * 0.55);
-    }
-    g.fillStyle = "#f4f1ea";
-    g.font = "bold 54px Georgia, serif";
+    g.fillStyle = kind === "sweater" ? "#1c3a6e" : kind === "shirt" ? "#f7f4ee" : "#b22234";
+    g.fillRect(0, 0, w, h);
+    paintUSFlag(g, 18, 16, 100, 52);
+    g.fillStyle = kind === "shirt" ? "#9c1c1c" : "#f4f1ea";
+    g.font = "bold 40px Georgia, serif";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText("MAGA", w / 2, h * 0.72);
+    g.fillText("MAGA", w * 0.64, h * 0.68);
   });
 }
 
@@ -838,9 +860,8 @@ function buildGopStore(scene, x, z) {
   const w = 18, d = 14, h = 6.2;
   const red = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
   const white = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
-  const blue = new THREE.MeshLambertMaterial({ color: 0x1c3a6e });
   const wall = new THREE.MeshLambertMaterial({ color: 0xf7f4ee });
-  const wood = new THREE.MeshLambertMaterial({ color: 0x6a4a32 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0xc4a574 });
   const addWall = (ww, hh, dd, px, py, pz) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), wall);
     m.position.set(px, py, pz);
@@ -852,8 +873,9 @@ function buildGopStore(scene, x, z) {
   addWall(w, h, 0.35, x, h / 2, z + d / 2);
   addWall(0.35, h, d, x - w / 2, h / 2, z);
   addWall(0.35, h, d, x + w / 2, h / 2, z);
-  addWall((w - 3.2) / 2, h, 0.35, x - (w + 3.2) / 4, h / 2, z - d / 2);
-  addWall((w - 3.2) / 2, h, 0.35, x + (w + 3.2) / 4, h / 2, z - d / 2);
+  addWall((w - 2.8) / 2, h, 0.35, x - (w + 2.8) / 4, h / 2, z - d / 2);
+  addWall((w - 2.8) / 2, h, 0.35, x + (w + 2.8) / 4, h / 2, z - d / 2);
+  addWall(2.8, h - 2.75, 0.35, x, 2.75 + (h - 2.75) / 2, z - d / 2);
   const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), new THREE.MeshLambertMaterial({ color: 0xe7e2d6 }));
   ceil.position.set(x, h, z);
   scene.add(ceil);
@@ -861,25 +883,48 @@ function buildGopStore(scene, x, z) {
   addBox(x - w / 2 - 0.2, x + w / 2 + 0.2, z + d / 2 - 0.2, z + d / 2 + 0.2);
   addBox(x - w / 2 - 0.2, x - w / 2 + 0.2, z - d / 2, z + d / 2);
   addBox(x + w / 2 - 0.2, x + w / 2 + 0.2, z - d / 2, z + d / 2);
-  addBox(x - w / 2, x - 1.6, z - d / 2 - 0.2, z - d / 2 + 0.2);
-  addBox(x + 1.6, x + w / 2, z - d / 2 - 0.2, z - d / 2 + 0.2);
-  for (let i = 0; i < 5; i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.28, 0.08), i % 2 ? red : blue);
-    stripe.position.set(x, 1.05 + i * 0.62, z - d / 2 - 0.06);
-    scene.add(stripe);
-  }
-  const awn = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.12, 1.5), red);
-  awn.position.set(x, 3.2, z - d / 2 - 0.55);
-  scene.add(awn);
-  addShopSign(scene, "Republican Store", x, z, w, d, "z", -1, 4.8);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 6), new THREE.MeshLambertMaterial({ color: 0xc5c8ce }));
-  pole.position.set(x + w / 2 - 1.4, 5.6, z - d / 2 - 0.8);
-  const flag = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 0.05), red);
-  flag.position.set(x + w / 2 - 2.7, 7.6, z - d / 2 - 0.8);
-  const canton = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.62, 0.06), blue);
-  canton.position.set(x + w / 2 - 3.4, 7.9, z - d / 2 - 0.84);
-  scene.add(pole, flag, canton);
+  addBox(x - w / 2, x - 1.4, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  addBox(x + 1.4, x + w / 2, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  const trim = new THREE.MeshLambertMaterial({ color: 0x3c2e22 });
+  const jamb = (px) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 0.22), trim);
+    m.position.set(px, 1.38, z - d / 2);
+    scene.add(m);
+  };
+  jamb(x - 1.28);
+  jamb(x + 1.28);
+  const header = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.16, 0.22), trim);
+  header.position.set(x, 2.72, z - d / 2);
+  scene.add(header);
+  const hinge = new THREE.Group();
+  hinge.position.set(x - 1.12, 0, z - d / 2 + 0.04);
+  hinge.rotation.y = -1.05;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.55, 0.07), white);
+  leaf.position.set(1.1, 1.32, 0);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.15), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.55 }));
+  pane.position.set(1.1, 1.7, 0.04);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.06), new THREE.MeshLambertMaterial({ color: 0xc5a15a }));
+  handle.position.set(1.95, 1.25, 0.06);
+  hinge.add(leaf, pane, handle);
+  scene.add(hinge);
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 1.35), red);
+  awn.position.set(x, 3.15, z - d / 2 - 0.55);
+  const awnEdge = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 0.12), white);
+  awnEdge.position.set(x, 3.08, z - d / 2 - 1.16);
+  scene.add(awn, awnEdge);
+  addShopSign(scene, "Republican Store", x, z, w, d, "z", -1, 4.6);
+  const flagMat = new THREE.MeshLambertMaterial({ map: usFlagTex(), side: THREE.DoubleSide });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 5.4, 8), new THREE.MeshLambertMaterial({ color: 0xd8dbe0 }));
+  pole.position.set(x + 4.2, 2.7, z - d / 2 - 1.5);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.37), flagMat);
+  flag.position.set(x + 2.75, 4.55, z - d / 2 - 1.5);
+  flag.rotation.y = Math.PI;
+  scene.add(pole, flag);
   circles.push({ x: pole.position.x, z: pole.position.z, r: 0.25 });
+  const indoor = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.16), flagMat);
+  indoor.position.set(x - 4.2, 3.5, z + d / 2 - 0.28);
+  indoor.rotation.y = Math.PI;
+  scene.add(indoor);
   const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.05, 0.8), wood);
   counter.position.set(x, 0.55, z + 2.4);
   scene.add(counter);
@@ -897,13 +942,14 @@ function buildGopStore(scene, x, z) {
     scene.add(stand);
     addBox(sx - 1.2, sx + 1.2, sz - 0.55, sz + 0.55);
     const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.08), new THREE.MeshLambertMaterial({ map: clothTex(kind) }));
-    cloth.position.set(sx, 1.85, sz + 0.2);
+    cloth.position.set(sx, 1.9, sz - 0.58);
+    cloth.rotation.y = Math.PI;
     scene.add(cloth);
     const tag = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.5, 0.38),
+      new THREE.PlaneGeometry(1.5, 0.32),
       new THREE.MeshLambertMaterial({ map: signTex(label, "#f4f1ea", "#9c1c1c"), side: THREE.DoubleSide }),
     );
-    tag.position.set(sx, 1.15, sz + 0.58);
+    tag.position.set(sx, 1.05, sz - 0.64);
     tag.rotation.y = Math.PI;
     scene.add(tag);
   });
@@ -913,10 +959,6 @@ function buildGopStore(scene, x, z) {
   LM.gop.x = x;
   LM.gop.z = z + 1.2;
   scene.userData.gopClerkSpot = { x, z: z + 2.9 };
-  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), white);
-  marker.position.set(x, 0.2, z);
-  marker.userData.gop = true;
-  scene.add(marker);
 }
 
 function buildCapitol(scene, c) {
@@ -1011,14 +1053,7 @@ function buildCapitol(scene, c) {
   box(1.4, 0.08, 0.7, wood, c.x + 3.2, 8.95, c.z - 16);
   box(0.55, 0.9, 0.55, wood, c.x - 2.6, 8.5, c.z - 16.6);
   box(0.55, 0.9, 0.55, wood, c.x + 1.2, 8.5, c.z - 18.4);
-  const flagTex = canvasTex(128, 80, (g, w, h) => {
-    for (let i = 0; i < 7; i++) {
-      g.fillStyle = i % 2 ? "#f4f1ea" : "#b22234";
-      g.fillRect(0, (i * h) / 7, w, h / 7 + 1);
-    }
-    g.fillStyle = "#1c3a6e";
-    g.fillRect(0, 0, w * 0.4, h * 0.54);
-  });
+  const flagTex = usFlagTex();
   const hang = (px, py, pz, yaw = 0) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide }));
     m.position.set(px, py, pz);

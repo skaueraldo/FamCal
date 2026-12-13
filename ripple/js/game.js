@@ -1628,13 +1628,15 @@ const stages = {
 
   stormdrive: () => {
     if (!stormRandy) spawnStormCrowd();
+    let atCapitol = false;
     return {
       title: "Storm the capitol",
-      objective: ["Get in the *old truck* out front.", "Drive it to the *Capitol*.", "Get out and walk into the group."],
+      objective: ["Get in the *old truck* out front.", "The marker is on the truck."],
       markers: [{
-        pos: LM.capitol,
-        r: 14,
+        pos: { x: LM.gopTruck.x, z: LM.gopTruck.z },
+        r: 4,
         onEnter: () => {
+          if (!atCapitol) return false;
           if (!stormTruck) return false;
           const nearTruck = Math.hypot(stormTruck.pos.x - LM.capitol.x, stormTruck.pos.z - LM.capitol.z) < 34;
           if (player.car && player.car !== stormTruck) {
@@ -1652,6 +1654,18 @@ const stages = {
           openDialogue("storm_meet");
         },
       }],
+      update() {
+        if (atCapitol || player.car !== stormTruck) return;
+        atCapitol = true;
+        const m = stage.markers[0];
+        scene.remove(m.mesh);
+        m.pos = { x: LM.capitol.x, z: LM.capitol.z };
+        m.r = 14;
+        m.mesh = makeMarker(m.pos, m.r);
+        m.inside = false;
+        routeCache = null;
+        ui.setObjective(["Drive the old truck to the *Capitol*.", "Get out and walk into the group."]);
+      },
     };
   },
 
