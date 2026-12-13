@@ -716,11 +716,9 @@ export const nodes = {
     set: "charge",
     where: "Outside the Capitol",
     lines: [
-      ["randy", "You made it.", "wide"],
-      ["randy", "Go.", "go"],
-      ["~", "You all charge. Some run through the doors. Some break the windows and hop through.", "rush"],
+      ["randy", "You just made it! we're about to storm it now.", "wide"],
     ],
-    choices: [{ then: "stormin" }],
+    choices: [{ then: "stormrush" }],
   },
 
   storm_biden: {

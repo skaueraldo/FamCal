@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, UVU, groundHeight, bridgeHeight, resolveCircle, pushOut, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
+import { buildWorld, LM, UVU, groundHeight, bridgeHeight, resolveCircle, pushOut, minimapBase, colliders, ceilings, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody, wearCap as putCap } from "./actors.js";
 import { ITEMS, CAST, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -47,6 +47,16 @@ window.addEventListener("resize", () => {
 });
 
 buildWorld(scene);
+{
+  const spot = scene.userData.gopClerkSpot;
+  if (spot) {
+    const clerk = makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c });
+    clerk.root.position.set(spot.x, 0, spot.z);
+    clerk.root.rotation.y = Math.PI;
+    scene.add(clerk.root);
+    scene.userData.gopClerk = clerk;
+  }
+}
 buildCampus();
 ui.init(document.getElementById("ui"));
 const mapBase = minimapBase();
@@ -115,7 +125,27 @@ scene.add(player.model.root);
 player.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 let combo = 0, comboT = 0, missionKills = 0;
 const PUNCH_STYLES = ["jab", "cross", "hook"];
-const PUNCH_DMG = [18, 26, 38];
+const WEAPONS = [
+  { name: "Fists", dmg: [18, 26, 38], reach: 2.15, kick: 30 },
+  { name: "Bat", dmg: [28, 40, 54], reach: 2.65, kick: 36 },
+  { name: "Knife", dmg: [24, 36, 50], reach: 1.85, kick: 22 },
+  { name: "Flag pole", dmg: [22, 34, 46], reach: 2.75, kick: 28 },
+];
+let weapon = 0;
+let wheelOpen = false;
+function equipWeapon(i) {
+  const n = Number(i);
+  if (!Number.isFinite(n)) return;
+  weapon = Math.max(0, Math.min(WEAPONS.length - 1, n));
+  ui.weaponLabel(WEAPONS[weapon].name);
+  ui.weaponWheel(null);
+  wheelOpen = false;
+}
+function showWheel() {
+  wheelOpen = true;
+  if (document.pointerLockElement) document.exitPointerLock();
+  ui.weaponWheel(WEAPONS.map((w) => w.name), weapon, equipWeapon);
+}
 function noteKill() {
   missionKills++;
   ui.killFlash(missionKills);
@@ -317,10 +347,21 @@ window.addEventListener("keydown", (e) => {
   }
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
+  if (!cinema.active && !paused && e.code === "KeyQ" && !e.repeat) {
+    if (wheelOpen) { ui.weaponWheel(null); wheelOpen = false; }
+    else showWheel();
+  }
+  if (!cinema.active && !paused) {
+    const byCode = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Numpad1: 0, Numpad2: 1, Numpad3: 2, Numpad4: 3 };
+    const pick = e.code in byCode ? byCode[e.code] : "1234".indexOf(e.key);
+    if (pick >= 0) equipWeapon(pick);
+  }
   audio.unlock();
 });
 window.addEventListener("pointerdown", () => audio.unlock());
-window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("keyup", (e) => {
+  keys.delete(e.code);
+});
 window.addEventListener("wheel", (e) => {
   if (!mapOpen) return;
   e.preventDefault();
@@ -347,7 +388,7 @@ function lockPointer() {
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {}
 }
 document.addEventListener("pointerlockchange", () => {
-  if (document.pointerLockElement !== canvas && started && !paused && !ended && !cinema.active) pause();
+  if (document.pointerLockElement !== canvas && started && !paused && !ended && !cinema.active && !wheelOpen) pause();
 });
 
 let pauseMenu = false;
@@ -437,13 +478,21 @@ function setStage(id) {
   ui.setHealth(null);
   const vote = id === "plaza" || id === "inside";
   const kirk = id === "debate";
-  const storm = id === "gop" || id === "stormdrive" || id === "stormin" || id === "bidenfight";
+  const storm = id === "gop" || id === "stormdrive" || id === "stormrush" || id === "bidenfight";
   setRobe(!vote && !kirk && !storm && id !== "free" && S.has("hasRobe"));
   stage = stages[id]();
   stage.id = id;
   stage.markers = (stage.markers || []).map((m) => ({ ...m, mesh: makeMarker(m.pos, m.r, m.color), inside: dist2(m.pos) < m.r * m.r }));
   const missionName = id === "escape" || id === "fight" ? stage.title : id === "free" ? stage.title : vote ? "Save the World" : kirk ? "Save Kirk" : storm ? "Storm the capitol" : "Get into the KKK";
   ui.setMission(missionName, stage.objective);
+  const musicFor = {
+    recruit: "klan", mountain: "fire", meeting: "klan", ledger: "bureau", warn: "bureau", police: "bureau",
+    ride: "chase", fight: "fight", escape: "chase", leaks: "bureau", free: "road", inside: "chamber",
+    tokirk: "road", debate: "kirk", plaza: "suffrage", gop: "charge", stormdrive: "road", stormrush: "charge", bidenfight: "boss",
+  };
+  audio.music(musicFor[id] || "road");
+  ui.setHealth(player.health);
+  ui.weaponLabel(WEAPONS[weapon].name);
   audio.sfx("item");
 }
 const dist2 = (p) => {
@@ -716,7 +765,85 @@ function buildCampus() {
 }
 
 let stormTruck = null;
+let stormCrowd = [];
+let stormRandy = null;
+function clearStormCrowd() {
+  for (const m of stormCrowd) scene.remove(m.root);
+  if (stormRandy) scene.remove(stormRandy.root);
+  stormCrowd = [];
+  stormRandy = null;
+  scene.userData.standingBiden = null;
+}
+function spawnStormCrowd() {
+  clearStormCrowd();
+  const c = LM.capitolHall;
+  const place = (m, x, z, face) => {
+    m.root.position.set(x, groundHeight(x, z), z);
+    m.root.rotation.y = face;
+    m.wp = 0;
+    scene.add(m.root);
+  };
+  stormRandy = makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge" });
+  stormRandy.ox = 0;
+  stormRandy.route = stormRoute(0, "stairs");
+  place(stormRandy, c.x, c.z + 34, Math.PI);
+  const kinds = ["stairs", "stairs", "stairs", "left", "left", "left", "left", "right", "right", "right", "right", "leftback", "leftback", "rightback", "rightback", "right"];
+  const used = { left: 0, right: 0, leftback: 0, rightback: 0, stairs: 1 };
+  for (let i = 0; i < 16; i++) {
+    const m = makeHuman({
+      coat: i % 2 ? 0x9c1c1c : 0x1c3a6e,
+      pants: i % 3 ? 0x2a3344 : 0xc2a36b,
+      skin: i % 4 === 0 ? 0xc9966e : 0xe6c0a0,
+      hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x3a2a1a, hairStyle: "short",
+      build: i % 6 === 0 ? "broad" : "average", shirt: 0xf4f1ea,
+    });
+    m.ox = (i % 8) - 3.5;
+    m.route = stormRoute(used[kinds[i]]++, kinds[i]);
+    place(m, c.x - 7 + (i % 8) * 2, c.z + 37 + Math.floor(i / 8) * 1.7, Math.PI);
+    stormCrowd.push(m);
+  }
+  scene.userData.stormRally = [stormRandy, ...stormCrowd];
+}
+function stormRoute(n, kind) {
+  const c = LM.capitolHall;
+  const ox = (n - 1.5) * 1.4;
+  const gate = { x: c.x + ox * 0.7, z: c.z + 26 };
+  const steps = { x: c.x + ox * 0.35, z: c.z + 19.2 };
+  const door = { x: c.x + ox * 0.2, z: c.z + 11.2 };
+  if (kind === "stairs") return [gate, steps, door, { x: c.x + (n - 1) * 1.3, z: c.z + 5.4 }];
+  const side = kind.startsWith("left") ? -1 : 1;
+  const back = kind.endsWith("back");
+  const col = n % 2;
+  const row = Math.floor(n / 2);
+  const spot = { x: c.x + side * (18 + col * 4), z: c.z + (back ? -4.4 + row * 1.6 : 4.2 + row * 2.2) };
+  const gap = { x: c.x + side * 6.2, z: c.z + 3.8 };
+  const into = { x: c.x + side * 12.4, z: c.z + 3.8 };
+  if (!back) return [gate, steps, door, gap, into, spot];
+  return [gate, steps, door, gap, into, { x: c.x + side * 13.7, z: c.z - 1.5 }, spot];
+}
+function marchPerson(m, dt, speed) {
+  const ox = m.ox || 0;
+  const pts = m.route || stormRoute(0, "stairs");
+  const p = pts[Math.min(m.wp || 0, pts.length - 1)];
+  const dx = p.x - m.root.position.x;
+  const dz = p.z - m.root.position.z;
+  const d = Math.hypot(dx, dz) || 1;
+  if (d < 0.85) m.wp = Math.min(pts.length - 1, (m.wp || 0) + 1);
+  else {
+    m.root.position.x += (dx / d) * speed * dt;
+    m.root.position.z += (dz / d) * speed * dt;
+  }
+  const x = m.root.position.x;
+  const z = m.root.position.z;
+  m.root.position.y = groundHeight(x, z) + bridgeHeight(x, z);
+  m.root.rotation.y = Math.atan2(dx, dz);
+  m.posed = true;
+  const swing = Math.sin(gameTime * 9 + ox);
+  m.armL.rotation.x = -0.9 + swing * 0.65;
+  m.armR.rotation.x = -0.9 - swing * 0.65;
+}
 function clearStormTruck() {
+  clearStormCrowd();
   if (!stormTruck) return;
   if (player.car === stormTruck) exitCar(true);
   scene.remove(stormTruck.mesh);
@@ -725,80 +852,6 @@ function clearStormTruck() {
   stormTruck = null;
 }
 
-function buildStormHall() {
-  const s = LM.storm;
-  const group = new THREE.Group();
-  const stone = new THREE.MeshLambertMaterial({ color: 0xd9d3c6 });
-  const floorM = new THREE.MeshLambertMaterial({ color: 0x6a5344 });
-  const trim = new THREE.MeshLambertMaterial({ color: 0xcfc8ba });
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(18, 0.08, 32), floorM);
-  floor.position.set(s.x, 0.02, s.z);
-  const upper = new THREE.Mesh(new THREE.BoxGeometry(14, 0.12, 14), floorM);
-  upper.position.set(s.x, s.floor - 0.06, s.z + 20);
-  const ceil = new THREE.Mesh(new THREE.BoxGeometry(18, 0.16, 32), trim);
-  ceil.position.set(s.x, 3.45, s.z);
-  const ceil2 = new THREE.Mesh(new THREE.BoxGeometry(14, 0.16, 14), trim);
-  ceil2.position.set(s.x, s.floor + 3.3, s.z + 20);
-  group.add(floor, upper, ceil, ceil2);
-  const wall = (x, y, z, w, h, d) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone);
-    m.position.set(x, y, z);
-    group.add(m);
-  };
-  wall(s.x - 9, 1.7, s.z - 4, 0.35, 3.4, 24);
-  wall(s.x + 9, 1.7, s.z - 4, 0.35, 3.4, 24);
-  wall(s.x, 1.7, s.z - 16, 18, 3.4, 0.35);
-  for (let i = 0; i < 8; i++) {
-    const top = ((i + 1) / 8) * s.floor;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(4.4, top, 9 / 8), stone);
-    step.position.set(s.x, top / 2, s.z + 5 + (i + 0.5) * (9 / 8));
-    group.add(step);
-  }
-  wall(s.x - 7, s.floor + 1.6, s.z + 16, 0.3, 3.2, 6);
-  wall(s.x - 7, s.floor + 1.6, s.z + 24.5, 0.3, 3.2, 7);
-  wall(s.x + 7, s.floor + 1.6, s.z + 20, 0.3, 3.2, 14);
-  wall(s.x - 3.2, s.floor + 1.6, s.z + 13.2, 7.4, 3.2, 0.3);
-  wall(s.x + 3.2, s.floor + 1.6, s.z + 13.2, 7.4, 3.2, 0.3);
-  wall(s.x, s.floor + 1.6, s.z + 27, 14, 3.2, 0.3);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.45 }));
-  glass.position.set(s.x - 6.82, s.floor + 1.5, s.z + 20);
-  glass.rotation.y = Math.PI / 2;
-  group.add(glass);
-  for (const [x, z, y] of [[s.x, s.z - 6, 3.1], [s.x, s.z + 6, 3.1], [s.x, s.z + 20, s.floor + 2.8]]) {
-    const lamp = new THREE.PointLight(0xfff1d4, 14, 18, 1.5);
-    lamp.position.set(x, y, z);
-    group.add(lamp);
-  }
-  scene.add(group);
-  const boxes = [];
-  const box = (minX, maxX, minZ, maxZ) => {
-    const b = { minX, maxX, minZ, maxZ };
-    colliders.push(b);
-    boxes.push(b);
-  };
-  box(s.x - 9.4, s.x - 8.6, s.z - 16, s.z + 8);
-  box(s.x + 8.6, s.x + 9.4, s.z - 16, s.z + 8);
-  box(s.x - 9, s.x + 9, s.z - 16.3, s.z - 15.7);
-  box(s.x - 7.3, s.x - 6.7, s.z + 13, s.z + 19);
-  box(s.x - 7.3, s.x - 6.7, s.z + 21, s.z + 28);
-  box(s.x + 6.7, s.x + 7.3, s.z + 13, s.z + 27);
-  box(s.x - 7, s.x - 1.3, s.z + 13, s.z + 13.5);
-  box(s.x + 1.3, s.x + 7, s.z + 13, s.z + 13.5);
-  box(s.x - 7, s.x + 7, s.z + 26.7, s.z + 27.3);
-  scene.userData.stormHall = group;
-  return {
-    group,
-    boxes,
-    cleanup() {
-      scene.remove(group);
-      if (scene.userData.stormHall === group) scene.userData.stormHall = null;
-      for (const b of boxes) {
-        const i = colliders.indexOf(b);
-        if (i >= 0) colliders.splice(i, 1);
-      }
-    },
-  };
-}
 
 function capitolGuard(x, z, slot) {
   return new Brawler(scene, x, z, 0x1a2744, slot, {
@@ -1559,7 +1612,7 @@ const stages = {
 
   gop: () => ({
     title: "Storm the capitol",
-    objective: ["Become a republican.", "The *Republican Store* is east of here.", "Drive there and talk to the clerk."],
+    objective: ["Become a republican.", "Walk into the *Republican Store*.", "Talk to the clerk inside."],
     markers: [{
       pos: LM.gop,
       r: 3.2,
@@ -1573,54 +1626,64 @@ const stages = {
     }],
   }),
 
-  stormdrive: () => ({
-    title: "Storm the capitol",
-    objective: ["Get in the *old truck* out front.", "Drive it to the *Capitol*.", "Get out when you arrive."],
-    markers: [{
-      pos: LM.capitol,
-      r: 12,
-      onEnter: () => {
-        if (!stormTruck) return false;
-        const nearTruck = Math.hypot(stormTruck.pos.x - LM.capitol.x, stormTruck.pos.z - LM.capitol.z) < 30;
-        if (player.car && player.car !== stormTruck) {
-          ui.toast("Get in the old truck.");
-          return false;
-        }
-        if (!player.car && !nearTruck) {
-          ui.toast("Bring the old truck.");
-          return false;
-        }
-        if (player.car) {
-          ui.toast("Get out of the truck.");
-          return false;
-        }
-        openDialogue("storm_meet");
-      },
-    }],
-  }),
+  stormdrive: () => {
+    if (!stormRandy) spawnStormCrowd();
+    return {
+      title: "Storm the capitol",
+      objective: ["Get in the *old truck* out front.", "Drive it to the *Capitol*.", "Get out and walk into the group."],
+      markers: [{
+        pos: LM.capitol,
+        r: 14,
+        onEnter: () => {
+          if (!stormTruck) return false;
+          const nearTruck = Math.hypot(stormTruck.pos.x - LM.capitol.x, stormTruck.pos.z - LM.capitol.z) < 34;
+          if (player.car && player.car !== stormTruck) {
+            ui.toast("Get in the old truck.");
+            return false;
+          }
+          if (!player.car && !nearTruck) {
+            ui.toast("Bring the old truck.");
+            return false;
+          }
+          if (player.car) {
+            ui.toast("Get out of the truck.");
+            return false;
+          }
+          openDialogue("storm_meet");
+        },
+      }],
+    };
+  },
 
-  stormin: () => {
-    const s = LM.storm;
-    const hall = buildStormHall();
-    teleport(s.x, s.z - 12, 0);
+  stormrush: () => {
+    const c = LM.capitolHall;
+    if (!stormRandy) spawnStormCrowd();
     player.health = 100;
     ui.setHealth(100);
     const stairGuards = [
-      capitolGuard(s.x, s.z + 7.2, 0),
-      capitolGuard(s.x - 0.7, s.z + 9.6, 1),
-      capitolGuard(s.x + 0.7, s.z + 12, 2),
+      capitolGuard(c.x, c.z + 1.2, 0),
+      capitolGuard(c.x - 1.1, c.z - 1.6, 1),
+      capitolGuard(c.x + 1.1, c.z - 4.2, 2),
     ];
     const roomGuards = [
-      capitolGuard(s.x - 2.2, s.z + 18, 3),
-      capitolGuard(s.x + 2.2, s.z + 19.2, 4),
+      capitolGuard(c.x - 2.2, c.z - 14, 3),
+      capitolGuard(c.x + 2.2, c.z - 15.2, 4),
     ];
     const foes = [...stairGuards, ...roomGuards];
     const biden = makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c });
-    biden.root.position.set(s.x, s.floor, s.z + 23);
-    biden.root.rotation.y = Math.PI;
+    biden.root.position.set(c.x, LM.capitolUpper, c.z - 16);
+    biden.root.rotation.y = 0;
     scene.add(biden.root);
-    const crowd = [];
-    for (let i = 0; i < 10; i++) {
+    scene.userData.standingBiden = biden;
+    const inside = [];
+    const rooms = [
+      { x: c.x - 22, z: c.z + 5.5 }, { x: c.x - 17, z: c.z + 7 }, { x: c.x - 20, z: c.z + 3.2 },
+      { x: c.x - 23, z: c.z - 4.6 }, { x: c.x - 18, z: c.z - 3.4 },
+      { x: c.x + 22, z: c.z + 5.5 }, { x: c.x + 17, z: c.z + 7 }, { x: c.x + 20, z: c.z + 3.2 },
+      { x: c.x + 23, z: c.z - 4.6 }, { x: c.x + 18, z: c.z - 3.4 },
+      { x: c.x - 4, z: c.z + 8 }, { x: c.x + 4, z: c.z + 7.2 },
+    ];
+    rooms.forEach((home, i) => {
       const red = i % 2 === 0;
       const m = makeHuman({
         coat: red ? 0x9c1c1c : 0x1a2744,
@@ -1630,14 +1693,16 @@ const stages = {
         hair: 0x2a2420, hairStyle: "short",
         build: i % 5 === 0 ? "broad" : "average",
       });
-      const x = s.x - 5 + (i % 5) * 2.4;
-      const z = s.z - 8 + Math.floor(i / 5) * 4;
-      m.root.position.set(x, 0, z);
-      m.home = { x, z };
+      m.root.position.set(home.x, groundHeight(home.x, home.z), home.z);
+      m.home = home;
       scene.add(m.root);
-      crowd.push(m);
-    }
+      inside.push(m);
+    });
     let told = 0;
+    let wait = 7;
+    let said = false;
+    let rushed = false;
+    let indoors = false;
     const toast = (text) => {
       const now = performance.now();
       if (now - told > 2200) { told = now; ui.toast(text); }
@@ -1645,71 +1710,89 @@ const stages = {
     const dead = (list) => list.every((g) => g.state === "dead");
     return {
       title: "Storm the capitol",
-      objective: ["Find *Biden*. He is on the second floor.", "Guards are on the stairs and in his room.", "Press *F* or click. *G* kicks."],
-      markers: [
-        {
-          pos: { x: s.x, z: s.z + 15.2 },
-          r: 2.2,
-          onEnter: () => {
-            if (!dead(stairGuards)) {
-              toast("The guards on the stairs are in the way.");
-              return false;
-            }
-          },
+      objective: ["Get ready.", "They run in a few seconds.", "Then stay with them."],
+      markers: [{
+        pos: { x: c.x, z: c.z - 9.2 },
+        r: 2.6,
+        onEnter: () => {
+          if (player.pos.y < 6) return false;
+          if (!dead(roomGuards)) {
+            toast("Guards are still in his room.");
+            return false;
+          }
+          openDialogue("storm_biden");
         },
-        {
-          pos: { x: s.x, z: s.z + 21.2 },
-          r: 2.4,
-          onEnter: () => {
-            if (!dead(roomGuards)) {
-              toast("Guards are still in his room.");
-              return false;
-            }
-            openDialogue("storm_biden");
-          },
-        },
-      ],
+      }],
       foes,
       update(dt) {
         foes.forEach((f) => f.update(dt, player.pos, (dmg) => {
           player.health -= dmg;
+          player.prevHealth = player.health + dmg;
           ui.setHealth(player.health);
           audio.sfx("punch");
           camShake = 0.22;
         }));
-        crowd.forEach((m, i) => {
-          const bob = Math.sin(gameTime * 3.2 + i);
-          m.home.x += Math.sin(gameTime * 0.7 + i) * dt * 0.8;
-          m.root.position.x = m.home.x;
-          m.root.position.z = m.home.z + Math.sin(gameTime * 1.3 + i) * 0.6;
-          m.root.rotation.y = i % 2 ? 0.4 : Math.PI - 0.4;
+        inside.forEach((m, i) => {
+          const bob = Math.sin(gameTime * 3.4 + i);
+          m.root.position.x = m.home.x + Math.sin(gameTime * 0.8 + i) * 0.8;
+          m.root.position.z = m.home.z + Math.sin(gameTime * 1.1 + i) * 0.5;
+          m.root.position.y = groundHeight(m.root.position.x, m.root.position.z);
+          m.root.rotation.y = i % 2 ? 0.6 : Math.PI - 0.4;
           m.posed = true;
-          m.armL.rotation.x = -0.9 + bob * 0.7;
-          m.armR.rotation.x = -0.9 - bob * 0.7;
+          m.armL.rotation.x = -1 + bob * 0.8;
+          m.armR.rotation.x = -1 - bob * 0.8;
         });
+        if (wait > 0) {
+          wait -= dt;
+          ui.setObjective(["Get ready.", `${Math.max(1, Math.ceil(wait))} seconds.`, "Then you all run."]);
+        } else {
+          if (!rushed) {
+            rushed = true;
+            ui.setObjective(["Run with them.", "Through the *gates*, up the *stairs*, through the *door*.", "Then find *Biden's room* on the second floor."]);
+          }
+          const pack = [stormRandy, ...stormCrowd].filter(Boolean);
+          pack.forEach((m, i) => marchPerson(m, dt, i === 0 ? 6.4 : 5.6));
+          if (!said && stormRandy && stormRandy.root.position.z < c.z + 20) {
+            said = true;
+            ui.bark("Fat guy", "Last one up's a democrat!");
+          }
+          const door = scene.userData.capitolDoor;
+          if (door && stormRandy && stormRandy.root.position.z < c.z + 14) door.rotation.y += (-1.35 - door.rotation.y) * Math.min(1, dt * 3);
+        }
+        if (!dead(stairGuards) && Math.abs(player.pos.x - c.x) < 3.6 && player.pos.z < c.z + 0.4 && player.pos.y < 6) {
+          player.pos.z = c.z + 1.4;
+          toast("The guards on the stairs are in the way.");
+        }
+        if (!dead(roomGuards) && player.pos.y > 6 && player.pos.z < c.z - 9.4 && Math.abs(player.pos.x - c.x) < 7) {
+          player.pos.z = c.z - 8.4;
+          toast("Guards are still in his room.");
+        }
+        if (!indoors && player.pos.z < c.z + 11.5 && Math.abs(player.pos.x - c.x) < 26) {
+          indoors = true;
+          audio.music("riot");
+        }
         if (player.health <= 0) {
           player.health = 100;
+          player.prevHealth = 100;
           ui.setHealth(100);
           ui.toast("They knocked you down.");
         }
       },
       cleanup: () => {
         foes.forEach((f) => scene.remove(f.model.root));
-        crowd.forEach((m) => scene.remove(m.root));
-        scene.remove(biden.root);
-        hall.cleanup();
-        ui.setHealth(null);
+        inside.forEach((m) => scene.remove(m.root));
+        if (scene.userData.standingBiden === biden) scene.remove(biden.root);
+        scene.userData.standingBiden = null;
       },
     };
   },
 
   bidenfight: () => {
-    const s = LM.storm;
-    const hall = buildStormHall();
-    teleport(s.x, s.z + 17.2, 0);
+    const c = LM.capitolHall;
     player.health = 100;
     ui.setHealth(100);
-    const boss = new Brawler(scene, s.x, s.z + 22.4, 0x1a2744, 0, {
+    if (scene.userData.standingBiden) scene.userData.standingBiden.root.visible = false;
+    const boss = new Brawler(scene, c.x, c.z - 15.4, 0x1a2744, 0, {
       boss: true,
       hp: 240,
       model: makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c }),
@@ -1724,6 +1807,7 @@ const stages = {
         if (over) return;
         boss.update(dt, player.pos, (dmg) => {
           player.health -= dmg;
+          player.prevHealth = player.health + dmg;
           ui.setHealth(player.health);
           audio.sfx("punch");
           camShake = 0.28;
@@ -1740,15 +1824,30 @@ const stages = {
       },
       cleanup: () => {
         scene.remove(boss.model.root);
-        hall.cleanup();
-        ui.setHealth(null);
       },
     };
   },
 };
 
 // ---------- cars ----------
+function wreckCar(car) {
+  if (car.wrecked) return;
+  car.wrecked = true;
+  car.kind = "wreck";
+  car.speed = 0;
+  car.mesh.rotation.z = Math.random() < 0.5 ? 1.05 : -1.05;
+  car.mesh.position.y += 0.5;
+  if (player.car === car) {
+    exitCar(true);
+    ui.toast("The car is totaled.");
+  }
+}
+
 function enterCar(car) {
+  if (car.wrecked || car.kind === "wreck") {
+    ui.toast("That car is totaled.");
+    return;
+  }
   if (car.kind === "traffic") {
     const t = traffic.find((x) => x.car === car);
     if (t) t.active = false;
@@ -1780,7 +1879,7 @@ function exitCar(silent = false) {
 function nearestCar(maxD) {
   let best = null, bd = maxD;
   for (const c of cars) {
-    if (c.kind === "locked") continue;
+    if (c.kind === "locked" || c.kind === "wreck" || c.wrecked) continue;
     const d = Math.hypot(c.pos.x - player.pos.x, c.pos.z - player.pos.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -1792,6 +1891,14 @@ let camShake = 0;
 const camTarget = new THREE.Vector3();
 
 function updatePlayer(dt) {
+  if (player.health < (player.prevHealth ?? player.health)) player.hurtCool = 4;
+  player.prevHealth = player.health;
+  if (player.hurtCool > 0) player.hurtCool -= dt;
+  else if (started && player.health > 0 && player.health < 100) {
+    player.health = Math.min(100, player.health + 11 * dt);
+    player.prevHealth = player.health;
+    ui.setHealth(player.health);
+  }
   if (comboT > 0) {
     comboT -= dt;
     if (comboT <= 0) combo = 0;
@@ -1805,6 +1912,16 @@ function updatePlayer(dt) {
       handbrake: keys.has("Space"),
     };
     const impact = car.drive(dt, input, car.topSpeed);
+    if (car.justSmashed) {
+      car.justSmashed = false;
+      ui.toast("The light pole is down.");
+      audio.sfx("crash");
+      camShake = 0.45;
+    }
+    if (car.hull <= 0) {
+      wreckCar(car);
+      return;
+    }
     if (impact > 5) { audio.sfx("crash"); camShake = Math.min(0.5, impact / 40); }
     for (const o of cars) {
       if (o === car) continue;
@@ -1869,7 +1986,7 @@ function updatePlayer(dt) {
       const reach = down ? 2.4 : 2.05;
       const facing = (dx * f.x + dz * f.z) / (d || 1);
       if (d < reach && (facing > (down ? -0.2 : 0.15) || (down && d < 1.25))) {
-        const res = actor.hurt(down ? 36 : 30, f.x, f.z);
+        const res = actor.hurt(down ? WEAPONS[weapon].kick + 6 : WEAPONS[weapon].kick, f.x, f.z);
         if (res === "dead") noteKill();
         hit = true;
       }
@@ -1891,7 +2008,8 @@ function updatePlayer(dt) {
     player.model.punchT = player.model.punchDur;
     player.punchCool = 0.36;
     const f = new THREE.Vector3(Math.sin(player.heading), 0, Math.cos(player.heading));
-    const dmg = PUNCH_DMG[step];
+    const wpn = WEAPONS[weapon];
+    const dmg = wpn.dmg[step];
     let hit = false;
     const swing = (actor, reach) => {
       if (!actor || actor.state === "dead") return;
@@ -1902,8 +2020,8 @@ function updatePlayer(dt) {
         hit = true;
       }
     };
-    for (const foe of stage?.foes || []) swing(foe, 2.15);
-    for (const p of peds) swing(p, 1.85);
+    for (const foe of stage?.foes || []) swing(foe, wpn.reach);
+    for (const p of peds) swing(p, wpn.reach - 0.2);
     if (hit) {
       combo++;
       comboT = 1.5;
@@ -1961,6 +2079,11 @@ function updateCamera(dt) {
   }
   camera.position.copy(camTarget).addScaledVector(dir, -dist);
   camera.position.y = Math.max(0.6, camera.position.y);
+  for (const c of ceilings) {
+    if (camera.position.x < c.minX || camera.position.x > c.maxX || camera.position.z < c.minZ || camera.position.z > c.maxZ) continue;
+    if (c.onlyBelow != null && camera.position.y > c.onlyBelow) continue;
+    if (camera.position.y > c.y - 0.4) camera.position.y = c.y - 0.4;
+  }
   if (camShake > 0) {
     camera.position.x += (Math.random() - 0.5) * camShake;
     camera.position.y += (Math.random() - 0.5) * camShake;
@@ -2211,6 +2334,7 @@ function tick(dt) {
     if (pressed.has("Tab")) showEvidence();
   }
   pressed.clear();
+  ui.tickBark();
   updateWorld(paused ? 0 : dt);
   hearCrowd();
   updateCamera(dt);
@@ -2371,8 +2495,8 @@ function stormScreen() {
     h("div", { class: "screen" },
       h("div", { class: "eyebrow" }, "The city"),
       h("h2", {}, "Storm the capitol"),
-      h("p", { class: "brief" }, "You start in the city. First, become a republican. Drive to the Republican Store. Then take the old truck to the Capitol. A big man leads the charge. You storm in with the others and find Biden."),
-      h("div", { class: "note" }, "Inside, people are fighting. Biden is on the second floor. Guards stand on the stairs and in his room."),
+      h("p", { class: "brief" }, "You start in the city. First, become a republican. Walk into the Republican Store and talk to the clerk. Then take the old truck to the Capitol."),
+      h("div", { class: "note" }, "A big man meets you outside. You get a few seconds. Then you all run through the gates, up the stairs, and through the door. Biden's room is on the second floor."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-storm", onclick: beginStorm }, "Begin")));
 }

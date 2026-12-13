@@ -53,7 +53,10 @@ export function init(root) {
   const gear = h("span", { class: "gear", "aria-hidden": "true" });
   gear.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.02 7.02 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>';
   $.menuHint = h("div", { id: "menu-hint" }, gear, h("kbd", {}, "Esc"));
-  $.hud = h("div", { id: "hud" }, $.mission, $.stats, $.minimap, $.speed, $.prompt, $.detect, $.progress, $.menuHint);
+  $.weaponName = h("div", { id: "weapon-name" }, "Fists");
+  $.wheel = h("div", { id: "wheel", class: "hidden" });
+  $.bark = h("div", { id: "bark", class: "hidden" }, h("div", { class: "who" }), h("div", { class: "line" }));
+  $.hud = h("div", { id: "hud" }, $.mission, $.stats, $.minimap, $.speed, $.prompt, $.detect, $.progress, $.weaponName, $.menuHint);
   $.barTop = h("div", { class: "bar-top" });
   $.barBot = h("div", { class: "bar-bot" });
   $.where = h("div", { id: "where" });
@@ -63,7 +66,7 @@ export function init(root) {
   $.choices = h("div", { id: "choices", class: "hidden" });
   $.fade = h("div", { id: "fade" });
   $.cine = h("div", { id: "cine" }, $.barTop, $.barBot, $.where, $.sub, $.choices);
-  root.append($.hud, $.toasts, $.pops, $.mapScreen, $.cine, $.fade, $.overlay);
+  root.append($.hud, $.wheel, $.bark, $.toasts, $.pops, $.mapScreen, $.cine, $.fade, $.overlay);
   return $;
 }
 
@@ -77,11 +80,15 @@ export const minimapCtx = () => $.minimap.getContext("2d");
 
 export function setMission(title, objective) {
   $.missionTitle.textContent = title || "";
-  $.objective.replaceChildren(...[].concat(objective || []).map((l) => h("div", {}, ...fmt(l))));
+  setObjective(objective);
   $.mission.classList.toggle("hidden", !title);
   $.mission.classList.remove("flash");
   void $.mission.offsetWidth;
   $.mission.classList.add("flash");
+}
+
+export function setObjective(objective) {
+  $.objective.replaceChildren(...[].concat(objective || []).map((l) => h("div", {}, ...fmt(l))));
 }
 
 export function setTimer(sec) {
@@ -126,6 +133,38 @@ export function detect(v) {
 export function progress(v) {
   $.progress.classList.toggle("hidden", v == null);
   if (v != null) $.progress.querySelector("i").style.width = `${Math.min(1, v) * 100}%`;
+}
+
+let barkTimer = 0;
+export function bark(name, text) {
+  $.bark.classList.remove("hidden");
+  $.bark.querySelector(".who").textContent = name;
+  $.bark.querySelector(".line").textContent = `"${text}"`;
+  barkTimer = performance.now() + 4200;
+}
+
+export function tickBark() {
+  if (!$.bark || $.bark.classList.contains("hidden")) return;
+  if (performance.now() > barkTimer) $.bark.classList.add("hidden");
+}
+
+export function weaponWheel(items, selected, onPick) {
+  if (!items) {
+    $.wheel.classList.add("hidden");
+    return;
+  }
+  $.wheel.replaceChildren(...items.map((name, i) => h("button", {
+    class: "slice" + (i === selected ? " on" : ""),
+    type: "button",
+    "data-i": String(i),
+    onclick: () => onPick?.(i),
+  }, h("span", {}, String(i + 1)), name)));
+  $.wheel.classList.remove("hidden");
+}
+
+export function weaponLabel(name) {
+  $.weaponName.textContent = name || "";
+  $.weaponName.classList.toggle("hidden", !name);
 }
 
 export function toast(msg, kind = "") {
@@ -239,6 +278,8 @@ export const controlsList = () =>
       ["E", "Car door, use things"],
       ["F / click", "Swing"],
       ["G / right click", "Kick. Also when they are down."],
+      ["Q", "Open the weapon wheel. Click a weapon, or press 1 2 3 4."],
+      ["Health", "Comes back if you are not hit."],
       ["H", "Horn"],
       ["1 2 3 4", "Hold to decide"],
       ["Tab", "What you have"],

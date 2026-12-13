@@ -17,7 +17,7 @@ const LOOKS = {
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
   kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2f5278, skin: 0xf0c8a2, hat: false, hair: 0x6b4424, hairStyle: "parted", shirt: 0xf7f7f5, build: "average", tee: true }),
   shop: () => makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c }),
-  randy: () => makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "broad" }),
+  randy: () => makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge" }),
   biden: () => makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c, build: "average" }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
@@ -1115,8 +1115,11 @@ export function buildSet(name, ctx) {
     }
     case "gopshop": {
       const g = LM.gop;
-      perk(g.x, g.z + 1.2, Math.PI);
-      add("shop", null, g.x, g.z - 1.1, 0);
+      const live = ctx.scene.userData.gopClerk;
+      if (live) live.root.visible = false;
+      cleanups.push(() => { if (live) live.root.visible = true; });
+      perk(g.x - 0.4, g.z - 1.5, 0);
+      add("shop", null, g.x + 0.4, g.z + 0.4, Math.PI);
       autoCams([["shop", "perkins", 1], ["perkins", "shop", -1]]);
       cams.wide = shot([g.x + 3.2, 2.2, g.z + 3.4], [g.x, 1.4, g.z - 0.4], [g.x + 2, 1.9, g.z + 2.2], 40);
       cams.cap = {
@@ -1126,6 +1129,9 @@ export function buildSet(name, ctx) {
       break;
     }
     case "charge": {
+      const rally = ctx.scene.userData.stormRally || [];
+      rally.forEach((m) => { if (m?.root) m.root.visible = false; });
+      cleanups.push(() => rally.forEach((m) => { if (m?.root) m.root.visible = true; }));
       const p = LM.capitol;
       const doorZ = p.z - 16;
       perk(p.x + 1.4, p.z + 1.2, Math.PI);
@@ -1187,50 +1193,24 @@ export function buildSet(name, ctx) {
       break;
     }
     case "oval": {
-      const s = LM.storm;
-      const hall = scene.userData.stormHall;
-      if (hall) hall.visible = false;
-      cleanups.push(() => { if (hall) hall.visible = true; });
+      const hallC = LM.capitolHall;
+      const s = { x: hallC.x, z: hallC.z - 36, floor: LM.capitolUpper };
+      const standing = scene.userData.standingBiden;
+      if (standing) standing.root.visible = false;
+      cleanups.push(() => { if (standing) standing.root.visible = true; });
       const floorY = s.floor;
-      const wood = lam(0x6a5344);
-      const wallM = lam(0xe7e2d6);
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(16, 0.2, 16), wood);
-      floor.position.set(s.x, floorY, s.z + 20);
-      const parts = [floor];
-      const wallBox = (w, h, d, x, y, z) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM);
-        m.position.set(x, y, z);
-        parts.push(m);
-      };
-      const wy = floorY + 1.6;
-      wallBox(16, 3.2, 0.3, s.x, wy, s.z + 28);
-      wallBox(0.3, 3.2, 16, s.x + 7.2, wy, s.z + 20);
-      wallBox(6.4, 3.2, 0.3, s.x - 4.8, wy, s.z + 12);
-      wallBox(6.4, 3.2, 0.3, s.x + 4.8, wy, s.z + 12);
-      wallBox(0.3, 3.2, 7.1, s.x - 7.2, wy, s.z + 15.55);
-      wallBox(0.3, 3.2, 7.1, s.x - 7.2, wy, s.z + 24.45);
-      wallBox(0.3, 0.75, 1.8, s.x - 7.2, floorY + 0.38, s.z + 20);
-      wallBox(0.3, 0.95, 1.8, s.x - 7.2, floorY + 2.72, s.z + 20);
-      const ceil = new THREE.Mesh(new THREE.BoxGeometry(16, 0.2, 16), lam(0xcfc6b8));
-      ceil.position.set(s.x, floorY + 3.3, s.z + 20);
-      parts.push(ceil);
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.55 }));
-      glass.position.set(s.x - 7.02, floorY + 1.5, s.z + 20);
-      glass.rotation.y = Math.PI / 2;
       const table = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.7), lam(0x4a3424));
-      table.position.set(s.x + 3.2, floorY + 0.78, s.z + 18);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), lam(0x3a2a1c));
-      leg.position.set(s.x + 3.2, floorY + 0.4, s.z + 18);
+      table.position.set(s.x + 3.2, floorY + 0.9, s.z + 18);
       const syringe = new THREE.Group();
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), new THREE.MeshBasicMaterial({ color: 0xf4f1ea }));
       const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), lam(0xc0c6cc));
       needle.position.y = 0.18;
       syringe.add(barrel, needle);
       syringe.position.set(s.x + 3.15, floorY + 0.9, s.z + 18);
-      const light = new THREE.PointLight(0xfff1d4, 26, 18, 1.4);
-      light.position.set(s.x, floorY + 2.5, s.z + 20);
-      scene.add(...parts, glass, table, leg, syringe, light);
-      cleanups.push(() => scene.remove(...parts, glass, table, leg, syringe, light));
+      const light = new THREE.PointLight(0xfff1d4, 18, 16, 1.4);
+      light.position.set(s.x, floorY + 2.4, s.z + 20);
+      scene.add(table, syringe, light);
+      cleanups.push(() => scene.remove(table, syringe, light));
       perk(s.x - 0.2, s.z + 17.2, 0, floorY);
       const biden = add("biden", null, s.x + 0.2, s.z + 22.4, Math.PI, floorY);
       autoCams([["biden", "perkins", 1], ["perkins", "biden", -1]]);

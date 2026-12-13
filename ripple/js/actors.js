@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, resolveCapsule, groundHeight, bridgeHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, pushOut, PITCH, ROAD } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, bridgeHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, pushOut, strikeLamp, PITCH, ROAD } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -21,6 +21,7 @@ const SHAPE = {
   slim: { hip: 0.070, waist: 0.050, chest: 0.082, shoulder: 0.094, belly: 0, depth: 0.50, limb: 0.50 },
   average: { hip: 0.132, waist: 0.118, chest: 0.145, shoulder: 0.164, belly: 0.08, depth: 0.78, limb: 1 },
   broad: { hip: 0.228, waist: 0.262, chest: 0.210, shoulder: 0.248, belly: 1, depth: 1.24, limb: 2.05 },
+  huge: { hip: 0.34, waist: 0.42, chest: 0.30, shoulder: 0.32, belly: 1.85, depth: 1.55, limb: 2.35 },
 };
 
 const skinMats = new Map();
@@ -133,8 +134,8 @@ export function makeHuman(opts = {}) {
   body.add(torso);
   if (!robed && shape.belly > 0.4) {
     const gut = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), coatM);
-    gut.scale.set(1.45, 0.92, 1.05);
-    gut.position.set(0, 1.02, 0.13);
+    gut.scale.set(1.45 * shape.belly, 0.92 * Math.min(shape.belly, 1.4), 1.05 * Math.min(shape.belly, 1.35));
+    gut.position.set(0, 1.02, 0.13 * Math.min(shape.belly, 1.4));
     body.add(gut);
   }
 
@@ -660,6 +661,9 @@ export class Car {
     this.steer = 0;
     this.radius = BODY_R;
     this.kind = "parked";
+    this.hull = 100;
+    this.slip = 0;
+    this.wrecked = false;
     const tops = { supercar: 75, sedan: 33, pickup: 30, van: 25, tractor: 13 };
     const accels = { supercar: 19, sedan: 8.5, pickup: 7.5, van: 6.5, tractor: 3.4 };
     this.topSpeed = tops[type] || 30;
@@ -688,7 +692,23 @@ export class Car {
     const yaw = (this.steer / maxSteer) * maxYaw * Math.sign(this.speed || 0);
     this.heading += yaw * dt * (handbrake ? 1.35 : 1);
     const f = this.forward();
+    const right = new THREE.Vector3(Math.cos(this.heading), 0, -Math.sin(this.heading));
+    const slipTarget = this.steer * this.speed * (handbrake ? 0.85 : 0.38);
+    this.slip += (slipTarget - this.slip) * Math.min(1, dt * (handbrake ? 1.4 : 3.6));
     this.pos.addScaledVector(f, this.speed * dt);
+    this.pos.addScaledVector(right, this.slip * dt);
+    const lamp = strikeLamp(this.pos.x, this.pos.z, this.speed);
+    if (lamp?.smashed) {
+      const spd = Math.abs(this.speed);
+      if (this.kind === "player") {
+        this.hull -= spd > 22 ? 100 : 36;
+        this.justSmashed = true;
+      }
+      this.speed *= 0.2;
+      this.slip *= 0.15;
+    } else if (lamp?.bump) {
+      this.speed *= 0.7;
+    }
     const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);
     if (pushOut(this.pos, BODY_R) && Math.abs(this.speed) > 2) this.speed *= -0.2;
     for (const b of carBlocks) {
@@ -708,12 +728,14 @@ export class Car {
       if (into > 3.5) {
         impact = Math.abs(this.speed);
         this.speed *= -0.22;
+        if (this.kind === "player" && impact > 18) this.hull -= impact > 26 ? 100 : 28;
       }
     }
     this.sync(dt);
     return impact;
   }
   sync(dt) {
+    if (this.wrecked) return;
     const y = bridgeHeight(this.pos.x, this.pos.z);
     this.mesh.position.set(this.pos.x, y, this.pos.z);
     this.mesh.rotation.y = this.heading;

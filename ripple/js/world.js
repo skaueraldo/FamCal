@@ -56,6 +56,9 @@ export const LM = {
   gop: { x: 146, z: -70 },
   gopTruck: { x: 150, z: -75 },
   storm: { x: 620, z: 1180, floor: 3.6 },
+  capitolHall: bc(2, 1),
+  capitolFloor: 1.15,
+  capitolUpper: 8,
 };
 
 export const UVU = {
@@ -66,6 +69,7 @@ export const colliders = [];
 export const carBlocks = [];
 export const circles = [];
 export const bars = [];
+export const ceilings = [];
 
 export function pushOut(pos, radius) {
   let hit = false;
@@ -745,6 +749,7 @@ function buildLamps(scene, spots) {
     spots.length,
   );
   const m = new THREE.Matrix4();
+  const lampRecs = [];
   spots.forEach((s, i) => {
     m.makeTranslation(s.x, 2.7, s.z);
     pole.setMatrixAt(i, m);
@@ -752,55 +757,190 @@ function buildLamps(scene, spots) {
     bulb.setMatrixAt(i, m);
     m.makeTranslation(s.x, 0.23, s.z);
     pool.setMatrixAt(i, m);
-    circles.push({ x: s.x, z: s.z, r: 0.2 });
+    const rec = { x: s.x, z: s.z, r: 0.28, lamp: i, down: false };
+    circles.push(rec);
+    lampRecs.push(rec);
   });
   scene.add(pole, bulb, pool);
-  scene.userData.lamps = { pole, bulb, pool, spots };
+  lampRecsLive = lampRecs;
+  lampMeshes = { pole, bulb, pool };
+  scene.userData.lamps = { pole, bulb, pool, spots, recs: lampRecs };
+}
+
+let lampRecsLive = null;
+let lampMeshes = null;
+const lampM = new THREE.Matrix4();
+const lampQ = new THREE.Quaternion();
+const lampP = new THREE.Vector3();
+const lampDown = new THREE.Vector3(1, 1, 1);
+const lampFlat = new THREE.Vector3(0.01, 0.01, 0.01);
+
+export function strikeLamp(x, z, speed) {
+  if (!lampRecsLive || !lampMeshes) return null;
+  let best = null;
+  let bestD = 1.35;
+  for (const rec of lampRecsLive) {
+    if (rec.down) continue;
+    const d = Math.hypot(rec.x - x, rec.z - z);
+    if (d < bestD) { best = rec; bestD = d; }
+  }
+  if (!best) return null;
+  if (Math.abs(speed) < 11) return { bump: true };
+  best.down = true;
+  best.r = 0;
+  const fall = new THREE.Euler(0, 0, Math.PI / 2.15);
+  lampQ.setFromEuler(fall);
+  lampP.set(best.x, 0.45, best.z);
+  lampM.compose(lampP, lampQ, lampDown);
+  lampMeshes.pole.setMatrixAt(best.lamp, lampM);
+  lampP.set(best.x + 2.1, 0.35, best.z);
+  lampM.compose(lampP, lampQ, lampDown);
+  lampMeshes.bulb.setMatrixAt(best.lamp, lampM);
+  lampM.compose(lampP, lampQ, lampFlat);
+  lampMeshes.pool.setMatrixAt(best.lamp, lampM);
+  lampMeshes.pole.instanceMatrix.needsUpdate = true;
+  lampMeshes.bulb.instanceMatrix.needsUpdate = true;
+  lampMeshes.pool.instanceMatrix.needsUpdate = true;
+  return { smashed: true };
+}
+
+function clothTex(kind) {
+  return canvasTex(256, 160, (g, w, h) => {
+    if (kind === "sweater") {
+      g.fillStyle = "#9c1c1c";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#f4f1ea";
+      for (let i = 0; i < 5; i++) g.fillRect(0, 18 + i * 22, w, 8);
+      g.fillStyle = "#1c3a6e";
+      g.fillRect(8, 8, 70, 46);
+    } else if (kind === "shirt") {
+      g.fillStyle = "#f4f1ea";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#9c1c1c";
+      g.fillRect(0, h * 0.62, w, h * 0.38);
+      g.fillStyle = "#1c3a6e";
+      g.fillRect(w * 0.62, 0, w * 0.38, h * 0.42);
+    } else {
+      g.fillStyle = "#c41e3a";
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#1c3a6e";
+      g.fillRect(0, 0, w * 0.42, h * 0.55);
+    }
+    g.fillStyle = "#f4f1ea";
+    g.font = "bold 54px Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("MAGA", w / 2, h * 0.72);
+  });
 }
 
 function buildGopStore(scene, x, z) {
-  const w = 18, d = 11, h = 6.2;
+  const w = 18, d = 14, h = 6.2;
   const red = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
   const white = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
   const blue = new THREE.MeshLambertMaterial({ color: 0x1c3a6e });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), white);
-  body.position.set(x, h / 2 + 0.2, z);
-  body.userData.gop = true;
-  scene.add(body);
+  const wall = new THREE.MeshLambertMaterial({ color: 0xf7f4ee });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6a4a32 });
+  const addWall = (ww, hh, dd, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), wall);
+    m.position.set(px, py, pz);
+    scene.add(m);
+  };
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.08, d - 0.4), wood);
+  floor.position.set(x, 0.08, z);
+  scene.add(floor);
+  addWall(w, h, 0.35, x, h / 2, z + d / 2);
+  addWall(0.35, h, d, x - w / 2, h / 2, z);
+  addWall(0.35, h, d, x + w / 2, h / 2, z);
+  addWall((w - 3.2) / 2, h, 0.35, x - (w + 3.2) / 4, h / 2, z - d / 2);
+  addWall((w - 3.2) / 2, h, 0.35, x + (w + 3.2) / 4, h / 2, z - d / 2);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), new THREE.MeshLambertMaterial({ color: 0xe7e2d6 }));
+  ceil.position.set(x, h, z);
+  scene.add(ceil);
+  ceilings.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: h - 0.35 });
+  addBox(x - w / 2 - 0.2, x + w / 2 + 0.2, z + d / 2 - 0.2, z + d / 2 + 0.2);
+  addBox(x - w / 2 - 0.2, x - w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x + w / 2 - 0.2, x + w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x - w / 2, x - 1.6, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  addBox(x + 1.6, x + w / 2, z - d / 2 - 0.2, z - d / 2 + 0.2);
   for (let i = 0; i < 5; i++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.32, 0.08), i % 2 ? red : blue);
-    stripe.position.set(x, 1.15 + i * 0.72, z - d / 2 - 0.04);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.28, 0.08), i % 2 ? red : blue);
+    stripe.position.set(x, 1.05 + i * 0.62, z - d / 2 - 0.06);
     scene.add(stripe);
   }
-  const awn = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.12, 1.5), red);
-  awn.position.set(x, 3.35, z - d / 2 - 0.55);
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.12, 1.5), red);
+  awn.position.set(x, 3.2, z - d / 2 - 0.55);
   scene.add(awn);
-  addShopSign(scene, "Republican Store", x, z, w, d, "z", -1, 4.7);
-  addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  addShopSign(scene, "Republican Store", x, z, w, d, "z", -1, 4.8);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.2, 6), new THREE.MeshLambertMaterial({ color: 0xc5c8ce }));
-  pole.position.set(x + w / 2 - 1.4, 5.6, z - d / 2 - 0.4);
+  pole.position.set(x + w / 2 - 1.4, 5.6, z - d / 2 - 0.8);
   const flag = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.3, 0.05), red);
-  flag.position.set(x + w / 2 - 2.7, 7.6, z - d / 2 - 0.4);
+  flag.position.set(x + w / 2 - 2.7, 7.6, z - d / 2 - 0.8);
   const canton = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.62, 0.06), blue);
-  canton.position.set(x + w / 2 - 3.4, 7.9, z - d / 2 - 0.44);
+  canton.position.set(x + w / 2 - 3.4, 7.9, z - d / 2 - 0.84);
   scene.add(pole, flag, canton);
   circles.push({ x: pole.position.x, z: pole.position.z, r: 0.25 });
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.05, 0.8), wood);
+  counter.position.set(x, 0.55, z + 2.4);
+  scene.add(counter);
+  addBox(x - 1.7, x + 1.7, z + 2.0, z + 2.8);
+  const kinds = [
+    ["cap", "Caps"],
+    ["sweater", "Sweaters"],
+    ["shirt", "T-shirts"],
+  ];
+  kinds.forEach(([kind, label], i) => {
+    const sx = x - 5 + i * 5;
+    const sz = z - 1.2;
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 1.1), wood);
+    stand.position.set(sx, 0.55, sz);
+    scene.add(stand);
+    addBox(sx - 1.2, sx + 1.2, sz - 0.55, sz + 0.55);
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.08), new THREE.MeshLambertMaterial({ map: clothTex(kind) }));
+    cloth.position.set(sx, 1.85, sz + 0.2);
+    scene.add(cloth);
+    const tag = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 0.38),
+      new THREE.MeshLambertMaterial({ map: signTex(label, "#f4f1ea", "#9c1c1c"), side: THREE.DoubleSide }),
+    );
+    tag.position.set(sx, 1.15, sz + 0.58);
+    tag.rotation.y = Math.PI;
+    scene.add(tag);
+  });
+  const light = new THREE.PointLight(0xfff1d4, 16, 18, 1.5);
+  light.position.set(x, 5.2, z);
+  scene.add(light);
+  LM.gop.x = x;
+  LM.gop.z = z + 1.2;
+  scene.userData.gopClerkSpot = { x, z: z + 2.9 };
+  const marker = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), white);
+  marker.position.set(x, 0.2, z);
+  marker.userData.gop = true;
+  scene.add(marker);
 }
 
 function buildCapitol(scene, c) {
   const stone = new THREE.MeshLambertMaterial({ color: 0xcfc6b0 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(56, 18, 34), stone);
-  base.position.set(c.x, 9.2, c.z - 4);
-  scene.add(base);
-  addBox(c.x - 28, c.x + 28, c.z - 21, c.z + 13);
-  const portico = new THREE.Mesh(new THREE.BoxGeometry(22, 2, 8), stone);
-  portico.position.set(c.x, 17, c.z + 17);
-  scene.add(portico);
+  const wallM = new THREE.MeshLambertMaterial({ color: 0xe4ded0 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6a5344 });
+  const trim = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
+  const blueM = new THREE.MeshLambertMaterial({ color: 0x1c3a6e });
+  const box = (w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    return m;
+  };
+  const wall = (x, y, z, w, h, d) => {
+    box(w, h, d, wallM, x, y, z);
+    addBox(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+  };
   for (let i = 0; i < 6; i++) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 16, 10), stone);
     col.position.set(c.x - 9 + i * 3.6, 8.2, c.z + 19);
     scene.add(col);
   }
+  box(22, 1.2, 8, stone, c.x, 16.4, c.z + 17);
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 10, 20), stone);
   drum.position.set(c.x, 23, c.z - 4);
   scene.add(drum);
@@ -810,6 +950,113 @@ function buildCapitol(scene, c) {
   const spire = new THREE.Mesh(new THREE.ConeGeometry(1, 6, 8), dome.material);
   spire.position.set(c.x, 39, c.z - 4);
   scene.add(spire);
+  box(0.6, 3.4, 0.6, stone, c.x - 6.4, 1.7, c.z + 26);
+  box(0.6, 3.4, 0.6, stone, c.x + 6.4, 1.7, c.z + 26);
+  box(16, 1.1, 0.35, stone, c.x - 16, 0.55, c.z + 26);
+  box(16, 1.1, 0.35, stone, c.x + 16, 0.55, c.z + 26);
+  addBox(c.x - 24, c.x - 6.7, c.z + 25.8, c.z + 26.2);
+  addBox(c.x + 6.7, c.x + 24, c.z + 25.8, c.z + 26.2);
+  for (let i = 0; i < 6; i++) {
+    const hgt = 0.22 + i * 0.16;
+    box(12, hgt, 0.9, stone, c.x, hgt / 2, c.z + 18.2 - i * 0.9);
+  }
+  const shellH = 16;
+  wall(c.x, shellH / 2, c.z - 24, 56, shellH, 0.5);
+  wall(c.x - 28, shellH / 2, c.z - 6, 0.5, shellH, 36);
+  wall(c.x + 28, shellH / 2, c.z - 6, 0.5, shellH, 36);
+  wall(c.x - 15, shellH / 2, c.z + 12.3, 26, shellH, 0.5);
+  wall(c.x + 15, shellH / 2, c.z + 12.3, 26, shellH, 0.5);
+  const hinge = new THREE.Group();
+  hinge.position.set(c.x - 1.8, 0, c.z + 12.15);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.3, 0.16), wood);
+  door.position.set(1.7, 2.75, 0);
+  hinge.add(door);
+  scene.add(hinge);
+  scene.userData.capitolDoor = hinge;
+  box(48, 0.12, 34, wood, c.x, 0.08, c.z - 6);
+  box(36, 0.25, 20, wood, c.x, 7.9, c.z - 14);
+  const ceilingM = new THREE.MeshLambertMaterial({ color: 0xd9d3c6 });
+  box(56, 0.25, 36.6, ceilingM, c.x, 12.4, c.z - 5.9);
+  ceilings.push({ minX: c.x - 28, maxX: c.x + 28, minZ: c.z - 24.2, maxZ: c.z + 12.4, y: 12.1 });
+  ceilings.push({ minX: c.x - 18, maxX: c.x + 18, minZ: c.z - 24, maxZ: c.z - 4, y: 7.55, onlyBelow: 8 });
+  for (let i = 0; i < 8; i++) {
+    const top = 1.15 + ((i + 1) / 8) * 6.85;
+    box(6.2, top, 1.5, stone, c.x, top / 2, c.z + 3.2 - i * 1.4);
+  }
+  wall(c.x - 10, 4.5, c.z + 9.2, 0.3, 7, 5.2);
+  wall(c.x - 10, 4.5, c.z - 3.2, 0.3, 7, 7.2);
+  wall(c.x + 10, 4.5, c.z + 9.2, 0.3, 7, 5.2);
+  wall(c.x + 10, 4.5, c.z - 3.2, 0.3, 7, 7.2);
+  wall(c.x - 18, 4.5, c.z - 7, 16, 7, 0.3);
+  wall(c.x + 18, 4.5, c.z - 7, 16, 7, 0.3);
+  wall(c.x - 21.1, 3.5, c.z - 1.5, 11.8, 7, 0.3);
+  wall(c.x - 11.2, 3.5, c.z - 1.5, 2, 7, 0.3);
+  wall(c.x + 21.1, 3.5, c.z - 1.5, 11.8, 7, 0.3);
+  wall(c.x + 11.2, 3.5, c.z - 1.5, 2, 7, 0.3);
+  wall(c.x - 6, 11, c.z - 8.2, 8, 6, 0.3);
+  wall(c.x + 6, 11, c.z - 8.2, 8, 6, 0.3);
+  wall(c.x, 11, c.z - 23.6, 16, 6, 0.3);
+  wall(c.x - 8, 11, c.z - 16, 0.3, 6, 16);
+  wall(c.x + 8, 11, c.z - 16, 0.3, 6, 16);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.45 }));
+  glass.position.set(c.x - 7.85, 9.5, c.z - 14);
+  glass.rotation.y = Math.PI / 2;
+  scene.add(glass);
+  const rug = box(10, 0.05, 12, trim, c.x, 8.05, c.z - 16);
+  rug.position.y = 8.05;
+  box(14, 3.4, 0.08, blueM, c.x, 10.1, c.z - 23.35);
+  box(2.6, 0.85, 1.2, wood, c.x - 2.6, 8.5, c.z - 18.4);
+  box(1.6, 0.08, 0.8, wood, c.x - 2.6, 8.95, c.z - 18.4);
+  box(2.2, 0.9, 1.1, wood, c.x + 3.2, 8.5, c.z - 16);
+  box(1.4, 0.08, 0.7, wood, c.x + 3.2, 8.95, c.z - 16);
+  box(0.55, 0.9, 0.55, wood, c.x - 2.6, 8.5, c.z - 16.6);
+  box(0.55, 0.9, 0.55, wood, c.x + 1.2, 8.5, c.z - 18.4);
+  const flagTex = canvasTex(128, 80, (g, w, h) => {
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = i % 2 ? "#f4f1ea" : "#b22234";
+      g.fillRect(0, (i * h) / 7, w, h / 7 + 1);
+    }
+    g.fillStyle = "#1c3a6e";
+    g.fillRect(0, 0, w * 0.4, h * 0.54);
+  });
+  const hang = (px, py, pz, yaw = 0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.05), new THREE.MeshLambertMaterial({ map: flagTex, side: THREE.DoubleSide }));
+    m.position.set(px, py, pz);
+    m.rotation.y = yaw;
+    scene.add(m);
+  };
+  hang(c.x - 6, 4.2, c.z + 8, 0.4);
+  hang(c.x + 6, 4.2, c.z + 6, -0.3);
+  hang(c.x - 20, 4.4, c.z + 6, Math.PI / 2);
+  hang(c.x + 20, 4.4, c.z + 5, -Math.PI / 2);
+  hang(c.x - 20, 4.4, c.z - 4.2, Math.PI / 2);
+  hang(c.x + 20, 4.4, c.z - 4.2, -Math.PI / 2);
+  hang(c.x, 10.2, c.z - 23.15, 0);
+  hang(c.x - 6.2, 10.2, c.z - 18, Math.PI / 2);
+  hang(c.x + 6.2, 10.2, c.z - 18, -Math.PI / 2);
+  hang(c.x - 4, 10.2, c.z - 12, Math.PI);
+  const bannerTex = canvasTex(256, 80, (g, w, h) => {
+    g.fillStyle = "#9c1c1c";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#f4f1ea";
+    g.font = "bold 40px Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("MAGA", w / 2, h / 2);
+  });
+  for (const [px, py, pz] of [[c.x - 20, 3.4, c.z + 4], [c.x + 20, 3.4, c.z], [c.x + 4, 10.4, c.z - 18]]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.55), new THREE.MeshLambertMaterial({ map: bannerTex, side: THREE.DoubleSide }));
+    b.position.set(px, py, pz);
+    scene.add(b);
+  }
+  const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 20), blueM);
+  seal.position.set(c.x, 8.08, c.z - 16.5);
+  scene.add(seal);
+  for (const [lx, lz, ly] of [[c.x, c.z + 4, 6], [c.x - 16, c.z + 2, 5], [c.x + 16, c.z + 2, 5], [c.x, c.z - 15, 11]]) {
+    const lamp = new THREE.PointLight(0xfff1d4, 14, 16, 1.5);
+    lamp.position.set(lx, ly, lz);
+    scene.add(lamp);
+  }
 }
 
 function buildBarber(scene, x, z) {
@@ -1758,18 +2005,25 @@ function buildBridge(scene) {
 }
 
 function stormFloorHeight(x, z) {
-  const s = LM.storm;
-  if (x > s.x - 8 && x < s.x + 8 && z > s.z + 13.2 && z < s.z + 29) return s.floor;
-  if (Math.abs(x - s.x) < 2.4 && z >= s.z + 5 && z <= s.z + 14) {
-    const u = (z - (s.z + 5)) / 9;
-    return Math.max(0, Math.min(1, u)) * s.floor;
+  const c = LM.capitolHall;
+  const floor = LM.capitolFloor;
+  const upper = LM.capitolUpper;
+  if (Math.abs(x - c.x) < 6 && z <= c.z + 18.6 && z >= c.z + 13) {
+    const u = (c.z + 18.6 - z) / 5.6;
+    return Math.max(0, Math.min(1, u)) * floor;
   }
+  if (Math.abs(x - c.x) < 3.2 && z <= c.z + 4 && z >= c.z - 7.2) {
+    const u = (c.z + 4 - z) / 11.2;
+    return floor + Math.max(0, Math.min(1, u)) * (upper - floor);
+  }
+  if (Math.abs(x - c.x) < 7.6 && z < c.z - 5.2 && z > c.z - 23.2) return upper;
+  if (Math.abs(x - c.x) < 27 && z < c.z + 12.1 && z > c.z - 23.4) return floor;
   return 0;
 }
 
 function stormClear(x, z) {
-  const s = LM.storm;
-  return Math.abs(x - s.x) < 30 && Math.abs(z - s.z) < 40;
+  const c = LM.capitolHall;
+  return Math.abs(x - c.x) < 34 && Math.abs(z - c.z) < 30;
 }
 
 function congressStepHeight(x, z) {
@@ -1835,6 +2089,7 @@ export function resolveCircle(pos, radius) {
   }
   for (const c of circles) {
     const dx = pos.x - c.x, dz = pos.z - c.z;
+    if (c.down) continue;
     if (c.rx) {
       const ex = c.rx + radius, ez = c.rz + radius;
       if (Math.abs(dx) > ex || Math.abs(dz) > ez) continue;

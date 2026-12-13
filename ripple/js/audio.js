@@ -226,37 +226,109 @@ const themes = {
   },
 
   lobby: {
+    beat: 0.46,
+    step(bus, t, i) {
+      const section = Math.floor(i / 8) % 4;
+      const brass = [
+        [51, 58, 63, 70],
+        [46, 53, 58, 65],
+        [48, 55, 60, 67],
+        [43, 50, 55, 62],
+      ][section];
+      const line = [70, 67, 65, 63, 70, 74, 72, 67, 65, 63, 62, 58, 63, 67, 70, 75][i % 16];
+      if (i % 4 === 0) {
+        tone(bus, { freq: 90, slideTo: 42, start: t, type: "sine", gain: 0.2, attack: 0.004, release: 0.42 });
+        tone(bus, { freq: mtof(brass[0] - 12), start: t, type: "sawtooth", gain: 0.05, attack: 0.02, release: 0.9, filter: 420 });
+        tone(bus, { freq: mtof(brass[1]), start: t, type: "sawtooth", gain: 0.028, attack: 0.03, release: 0.7, filter: 780 });
+        tone(bus, { freq: mtof(brass[2]), start: t, type: "triangle", gain: 0.03, attack: 0.04, release: 0.8, filter: 1400 });
+      }
+      if (i % 8 === 4) pulse(bus, t, "snare");
+      if (i % 2 === 0) {
+        tone(bus, { freq: mtof(line + 12), start: t, type: "sawtooth", gain: section === 3 ? 0.04 : 0.026, attack: 0.03, release: 0.34, filter: 1600 });
+      }
+      if (i % 8 === 0) playChord(bus, t, brass, 0.016, 1.8);
+    },
+  },
+
+  fire: {
+    beat: 0.58,
+    step(bus, t, i) {
+      if (i % 4 === 0) tone(bus, { freq: 55, slideTo: 40, start: t, type: "sine", gain: 0.14, attack: 0.01, release: 0.5 });
+      if (i % 8 === 4) pulse(bus, t, "snare");
+      const n = [58, 60, 61, 58, 56, 53, 56, 58][i % 8];
+      tone(bus, { freq: mtof(n), start: t, type: "triangle", gain: 0.03, attack: 0.08, release: 0.5, filter: 900 });
+    },
+  },
+
+  chase: {
+    beat: 0.28,
+    step(bus, t, i) {
+      if (i % 2 === 0) pulse(bus, t, "kick");
+      if (i % 4 === 2) pulse(bus, t, "snare");
+      const root = [40, 40, 45, 38][Math.floor(i / 8) % 4];
+      if (i % 4 === 0) tone(bus, { freq: mtof(root), start: t, type: "sawtooth", gain: 0.05, attack: 0.005, release: 0.22, filter: 500 });
+      tone(bus, { freq: mtof(root + 12 + (i % 3) * 2), start: t, type: "square", gain: 0.012, attack: 0.005, release: 0.12, filter: 1400 });
+    },
+  },
+
+  fight: {
+    beat: 0.32,
+    step(bus, t, i) {
+      if (i % 2 === 0) pulse(bus, t, "kick");
+      if (i % 4 === 2) pulse(bus, t, "snare");
+      if (i % 8 === 0) playChord(bus, t, [40, 47, 52], 0.02, 0.6);
+      tone(bus, { freq: mtof(64 + (i % 5)), start: t, type: "sawtooth", gain: 0.02, attack: 0.01, release: 0.16, filter: 1200 });
+    },
+  },
+
+  chamber: {
+    beat: 0.7,
+    step(bus, t, i) {
+      const chord = [[60, 64, 67], [57, 60, 64], [55, 59, 62], [53, 57, 60]][Math.floor(i / 4) % 4];
+      if (i % 4 === 0) playChord(bus, t, chord, 0.02, 2.2);
+      if (i % 2 === 0) tone(bus, { freq: mtof(chord[i % 3] + 12), start: t, type: "sine", gain: 0.02, attack: 0.1, release: 0.8, filter: 1600 });
+    },
+  },
+
+  kirk: {
     beat: 0.5,
     step(bus, t, i) {
-      const section = Math.floor(i / 16) % 4;
-      const chords = [
-        [57, 60, 64, 69],
-        [53, 57, 60, 65],
-        [48, 55, 60, 64],
-        [55, 59, 62, 67],
-      ];
-      const phrases = [
-        [69, 72, 76, 79, 77, 76, 74, 72],
-        [72, 76, 79, 81, 79, 76, 74, 72],
-        [69, 72, 76, 81, 79, 77, 76, 74],
-        [72, 76, 79, 84, 81, 79, 76, 72],
-      ];
-      const pos = i % 8;
-      const chord = chords[(section + Math.floor(i / 8)) % chords.length];
-      const note = phrases[section][pos];
-      if (pos === 0 || pos === 4) {
-        tone(bus, { freq: 92, slideTo: 38, start: t, type: "sine", gain: 0.16, attack: 0.004, release: 0.34 });
-        tone(bus, { freq: mtof(chord[0] - 12), start: t, type: "sawtooth", gain: 0.038, attack: 0.02, release: 0.72, filter: 680 });
-        tone(bus, { freq: mtof(chord[0]), start: t, type: "sawtooth", gain: 0.026, attack: 0.03, release: 0.5, filter: 1100 });
-      }
-      if (pos === 2 || pos === 6) pulse(bus, t, "snare");
-      if (pos % 2 === 1) pulse(bus, t, "hat");
-      tone(bus, { freq: mtof(chord[pos % chord.length] + 12), start: t, type: "triangle", gain: 0.016, attack: 0.01, release: 0.2, filter: 1600 });
-      if (section > 0 || i % 16 >= 8) {
-        tone(bus, { freq: mtof(note), start: t, type: "sawtooth", gain: section === 3 ? 0.042 : 0.03, attack: 0.025, release: 0.4, filter: 1450 });
-        tone(bus, { freq: mtof(note + 12), start: t, type: "triangle", gain: 0.016, attack: 0.02, release: 0.32, filter: 2400 });
-      }
-      if (pos === 0) playChord(bus, t, chord.map((n) => n + 12), 0.011, 1.7);
+      const n = [67, 65, 64, 62, 60, 62, 64, 67][i % 8];
+      if (i % 4 === 0) tone(bus, { freq: mtof(43), start: t, type: "triangle", gain: 0.05, attack: 0.02, release: 0.8, filter: 500 });
+      tone(bus, { freq: mtof(n), start: t, type: "sine", gain: 0.028, attack: 0.04, release: 0.4, filter: 1800 });
+      if (i % 8 === 6) pulse(bus, t, "hat");
+    },
+  },
+
+  charge: {
+    beat: 0.34,
+    step(bus, t, i) {
+      if (i % 4 === 0) pulse(bus, t, "kick");
+      if (i % 4 === 2) pulse(bus, t, "snare");
+      const root = [39, 41, 46, 34][Math.floor(i / 8) % 4];
+      if (i % 4 === 0) tone(bus, { freq: mtof(root), start: t, type: "sawtooth", gain: 0.045, attack: 0.01, release: 0.4, filter: 480 });
+      if (i % 2 === 0) tone(bus, { freq: mtof(root + 19), start: t, type: "triangle", gain: 0.02, attack: 0.02, release: 0.22, filter: 1400 });
+    },
+  },
+
+  riot: {
+    beat: 0.3,
+    step(bus, t, i) {
+      if (i % 2 === 0) pulse(bus, t, i % 4 === 0 ? "kick" : "snare");
+      const n = [63, 65, 68, 63, 61, 58, 61, 63][i % 8];
+      tone(bus, { freq: mtof(n), start: t, type: "sawtooth", gain: 0.022, attack: 0.01, release: 0.18, filter: 1100 });
+      if (i % 8 === 0) tone(bus, { freq: 70, slideTo: 40, start: t, gain: 0.08, attack: 0.005, release: 0.2 });
+    },
+  },
+
+  boss: {
+    beat: 0.42,
+    step(bus, t, i) {
+      if (i % 2 === 0) pulse(bus, t, "kick");
+      if (i % 4 === 2) pulse(bus, t, "snare");
+      const low = [36, 36, 41, 34][Math.floor(i / 4) % 4];
+      tone(bus, { freq: mtof(low), start: t, type: "sawtooth", gain: 0.05, attack: 0.01, release: 0.36, filter: 360 });
+      if (i % 2 === 0) tone(bus, { freq: mtof(low + 24), start: t, type: "square", gain: 0.016, attack: 0.02, release: 0.28, filter: 900 });
     },
   },
 };
