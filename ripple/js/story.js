@@ -569,11 +569,11 @@ export const nodes = {
     where: "Orem, Utah. September 10, 2025",
     lines: [
       ["jarvis", "Can you hear me? You are at Utah Valley University.", "wide"],
-      ["jarvis", "It is September 10, 2025. Charlie Kirk is under a tent. He is taking questions."],
-      ["jarvis", "A man is on the roof of the building beside the tent. A shot is coming."],
+      ["jarvis", "It is noon, September 10, 2025. The sky is clear. Charlie Kirk is under a white tent in the courtyard, taking questions."],
+      ["jarvis", "A man is on the roof of the Losee Center, across the quad. A shot is coming."],
       ["jarvis", "Get to Kirk's side. Act like his bodyguard."],
       ["perkins", "How do I get in?"],
-      ["jarvis", "Tell the staff you are his bodyguard. Or sneak past the fence on the right."],
+      ["jarvis", "Tell the staff you are his bodyguard. Or sneak past the barricade on the right."],
     ],
     choices: [{ then: "debate" }],
   },
@@ -603,7 +603,7 @@ export const nodes = {
     set: "uvusneak",
     where: "The right side",
     lines: [
-      ["~", "The guard looks at the line. You slip through the fence."],
+      ["~", "The guard looks at the line. You slip past the barricade."],
       ["jarvis", "You are in. One more line. Get to the tent."],
     ],
     choices: [{ do: (s) => s.set("kirkIn"), then: "debate" }],
@@ -625,7 +625,7 @@ export const nodes = {
     set: "uvu",
     lines: [
       ["staff", "Right side. Stay close to him."],
-      ["jarvis", "Stand beside him. The shot is coming from the roof."],
+      ["jarvis", "Stand beside him. The shot is coming from the Losee Center roof."],
     ],
     choices: [{ do: (s) => s.set("kirkClose"), then: "debate" }],
   },
@@ -635,7 +635,7 @@ export const nodes = {
     where: "Behind the tent",
     lines: [
       ["~", "You duck behind the tent. No one is looking."],
-      ["jarvis", "Stand beside him. The shot is coming from the roof."],
+      ["jarvis", "Stand beside him. The shot is coming from the Losee Center roof."],
     ],
     choices: [{ do: (s) => s.set("kirkClose"), then: "debate" }],
   },
@@ -645,7 +645,7 @@ export const nodes = {
     where: "Beside Kirk",
     lines: [
       ["kirk", "Next question.", "wide"],
-      ["jarvis", "You are on his right. The shot is about to come. Choose now."],
+      ["jarvis", "You are on his right. The man on the Losee roof is about to fire. Choose now."],
     ],
     choices: [
       { label: "Save Kirk", do: (s) => s.set("kirkSaved"), go: "kirk_save" },
@@ -657,7 +657,8 @@ export const nodes = {
     set: "debate",
     lines: [
       ["~", "You dive and slam Kirk to the ground.", "dive"],
-      ["~", "The shot comes from the roof. It hits the chair. Kirk is on the ground. He is alive."],
+      ["~", "On the Losee Center roof, a man fires.", "roof"],
+      ["~", "The shot hits the chair. Kirk is on the ground. He is alive.", "wide"],
       ["jarvis", "You saved Kirk."],
     ],
     choices: [{ finish: true }],
@@ -667,7 +668,8 @@ export const nodes = {
     set: "debate",
     lines: [
       ["~", "You stay on his right. You do not move.", "wide"],
-      ["~", "A shot comes from the roof. Kirk is hit.", "hit"],
+      ["~", "On the Losee Center roof, a man fires.", "roof"],
+      ["~", "Kirk is hit. He falls in the chair.", "hit"],
       ["jarvis", "You let Kirk die."],
     ],
     choices: [{ finish: true }],

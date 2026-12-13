@@ -55,6 +55,10 @@ export const LM = {
   bridge: { x: 0, z: 420 },
 };
 
+export const UVU = {
+  losee: { dx: 32, dz: -46, w: 24, d: 16, h: 13 },
+};
+
 export const colliders = [];
 export const carBlocks = [];
 export const circles = [];
@@ -327,7 +331,9 @@ export function buildWorld(scene) {
 
   scene.background = new THREE.Color(0x243656);
   scene.fog = new THREE.FogExp2(0x243656, 0.0022);
-  scene.add(new THREE.HemisphereLight(0xb7c6e4, 0x3a4038, 1.65));
+  const hemi = new THREE.HemisphereLight(0xb7c6e4, 0x3a4038, 1.65);
+  scene.add(hemi);
+  scene.userData.hemi = hemi;
   const moon = new THREE.DirectionalLight(0xd5def2, 1.15);
   moon.position.set(-300, 400, -200);
   moon.castShadow = true;
@@ -343,11 +349,13 @@ export function buildWorld(scene) {
   const mt = moon.shadow.camera.matrixWorldInverse.clone();
   moon.shadow.camera.updateMatrixWorld = function () { this.matrixWorldInverse.copy(mt); };
   scene.add(moon);
+  scene.userData.moon = moon;
 
   const moonDisk = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: 0xe9e3cf, fog: false }));
   moonDisk.position.set(-700, 420, -900);
   moonDisk.lookAt(0, 0, 0);
   scene.add(moonDisk);
+  scene.userData.moonDisk = moonDisk;
 
   const ground = batched(new THREE.PlaneGeometry(WORLD * 2.2, WORLD * 2.2), new THREE.MeshLambertMaterial({ color: 0x3d4e34 }));
   ground.rotation.x = -Math.PI / 2;

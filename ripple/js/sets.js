@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LM, groundHeight, blockCenter } from "./world.js";
+import { LM, UVU, groundHeight, blockCenter } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, lam, Car } from "./actors.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -15,7 +15,7 @@ const LOOKS = {
   clerk: () => makeHuman({ coat: 0x2c3a4a, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xe8e2d4 }),
   hal: () => makeHuman({ coat: 0x6b5a48, skin: 0xd9b08c, hatColor: 0x3a3a3a, hair: 0x2a1f16, tieColor: 0x3a3a2a }),
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
-  kirk: () => makeHuman({ coat: 0x1a1c22, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, hairStyle: "short", shirt: 0xf4f4f4, tieColor: 0x1a1a1a }),
+  kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2a2c30, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, tieColor: 0xf7f7f5 }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
   robed: () => makeRobed(),
@@ -938,11 +938,40 @@ export function buildSet(name, ctx) {
     }
     case "debate": {
       const K = LM.kirk;
+      const L = UVU.losee;
+      const sx = K.x + L.dx;
+      const sz = K.z + L.dz + L.d / 2 - 0.35;
+      const sy = L.h + 0.02;
       const kirk = add("kirk", null, K.x, K.z, 0);
       sit(kirk);
       perk(K.x + 1.55, K.z + 0.4, -Math.PI / 2);
+      const shooter = add("shooter", makeHuman({
+        coat: 0x2a2c30, pants: 0x24262a, skin: 0xd8b090, hat: false, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x3a3a3a,
+      }), sx, sz, Math.atan2(K.x - sx, K.z - sz), sy);
+      shooter.posed = true;
+      shooter.armR.rotation.x = -1.35;
+      shooter.armL.rotation.x = -1.15;
+      shooter.armR.rotation.z = -0.35;
+      const rifle = new THREE.Group();
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.2), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
+      gun.position.set(0, 0, 0.48);
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.28), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
+      stock.position.set(0, -0.02, -0.12);
+      rifle.add(gun, stock);
+      rifle.position.set(0.16, 1.32, 0.2);
+      rifle.rotation.x = 0.35;
+      shooter.body.add(rifle);
+      const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d0 }));
+      flash.position.set(0, 0, 1.15);
+      flash.visible = false;
+      rifle.add(flash);
+      const flashLight = new THREE.PointLight(0xffe2a0, 0, 18, 2);
+      flashLight.position.copy(flash.position);
+      scene.add(flashLight);
+      cleanups.push(() => { scene.remove(flash); scene.remove(flashLight); });
       let dive = -1;
       let hit = -1;
+      let boom = -1;
       tick = (dt) => {
         if (dive >= 0) {
           dive += dt;
@@ -958,12 +987,21 @@ export function buildSet(name, ctx) {
           kirk.root.position.y = 0.02;
           kirk.root.rotation.z = -u * 1.35;
         }
-        if (hit >= 0) {
+        if (boom >= 0) {
+          boom += dt;
+          const burst = boom > 0.28 && boom < 0.48 ? 1 : boom >= 0.48 && boom < 0.85 ? 0.55 : 0;
+          flash.visible = burst > 0;
+          flash.scale.setScalar(burst ? 1.7 : 0.15);
+          flash.getWorldPosition(flashLight.position);
+          flashLight.intensity = burst * 120;
+          shooter.armR.rotation.x = burst > 0.5 ? -1.7 : -1.35;
+        }
+        if (hit >= 0 && dive < 0) {
           hit += dt;
-          const u = Math.min(1, Math.max(0, (hit - 0.15) / 0.35));
-          kirk.root.position.y = -u * 0.4;
-          kirk.root.rotation.z = u * 0.85;
-          kirk.root.rotation.x = u * 0.35;
+          const u = Math.min(1, Math.max(0, (hit - 0.08) / 0.55));
+          kirk.body.rotation.z = -u * 0.42;
+          kirk.head.rotation.x = u * 0.7;
+          kirk.body.position.y = -0.4 - u * 0.05;
         }
       };
       cams.wide = shot([K.x + 5.2, 2.5, K.z + 5.5], [K.x, 1.2, K.z], [K.x + 3.2, 2.1, K.z + 3.4], 40);
@@ -971,8 +1009,12 @@ export function buildSet(name, ctx) {
         ...shot([K.x + 4.4, 1.9, K.z + 4.8], [K.x + 0.5, 0.55, K.z + 1.8], [K.x + 3, 1.6, K.z + 3.2], 34),
         enter: () => { dive = 0; actors.perkins.posed = true; },
       };
+      cams.roof = {
+        ...shot([sx + 3.8, sy + 2.15, sz + 2.7], [sx - 0.4, sy + 1.25, sz], [sx + 2.1, sy + 1.9, sz + 1.5], 32),
+        enter: () => { boom = 0; },
+      };
       cams.hit = {
-        ...shot([K.x - 2, 2.3, K.z + 4.5], [K.x + 18, 6.2, K.z + 1], [K.x + 2, 2.6, K.z + 2], 38),
+        ...shot([K.x + 2.1, 1.85, K.z + 4.4], [K.x, 1.05, K.z], [K.x + 1.2, 1.7, K.z + 2.8], 34),
         enter: () => { hit = 0; },
       };
       cams.perkins = front(actors.perkins, 2.4, 0.3);

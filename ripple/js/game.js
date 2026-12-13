@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildWorld, LM, groundHeight, bridgeHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
+import { buildWorld, LM, UVU, groundHeight, bridgeHeight, resolveCircle, minimapBase, colliders, blockCenter, roadCenter, N, WORLD, HALF, tickSignals, roadRoute } from "./world.js";
 import { makeHuman, makeRobed, randomCivilian, Car, Ped, Traffic, Brawler, Guard, Trail, chaseInput, CAR_COLORS, lerpAngle, wrapAngle, separateCars, separateFromCar, nearCarBody } from "./actors.js";
 import { ITEMS, CAST, buildEnding } from "./story.js";
 import { createCinema, restoreFov } from "./cinema.js";
@@ -499,6 +499,40 @@ function rallyCrowd() {
     }
   }
   return women;
+}
+
+function utahSky(on) {
+  const u = scene.userData;
+  if (!u.hemi || !u.moon || !u.moonDisk) return;
+  if (on) {
+    if (u.skyBack) return;
+    u.skyBack = {
+      background: scene.background,
+      fog: scene.fog,
+      moonVis: u.moonDisk.visible,
+      moonI: u.moon.intensity,
+      hemiI: u.hemi.intensity,
+      hemiSky: u.hemi.color.getHex(),
+      hemiGround: u.hemi.groundColor.getHex(),
+    };
+    scene.background = new THREE.Color(0x8ed4f7);
+    scene.fog = new THREE.Fog(0xd7eef8, 80, 280);
+    u.moonDisk.visible = false;
+    u.moon.intensity = 0;
+    u.hemi.intensity = 1.2;
+    u.hemi.color.setHex(0xd4eeff);
+    u.hemi.groundColor.setHex(0x7e9658);
+  } else if (u.skyBack) {
+    const b = u.skyBack;
+    scene.background = b.background;
+    scene.fog = b.fog;
+    u.moonDisk.visible = b.moonVis;
+    u.moon.intensity = b.moonI;
+    u.hemi.intensity = b.hemiI;
+    u.hemi.color.setHex(b.hemiSky);
+    u.hemi.groundColor.setHex(b.hemiGround);
+    u.skyBack = null;
+  }
 }
 
 const stages = {
@@ -1073,6 +1107,7 @@ const stages = {
 
   debate: () => {
     const K = LM.kirk;
+    utahSky(true);
     const yard = new THREE.Group();
     const boxes = [];
     const box = (minX, maxX, minZ, maxZ) => {
@@ -1080,68 +1115,165 @@ const stages = {
       colliders.push(b);
       boxes.push(b);
     };
-    const fenceM = new THREE.MeshLambertMaterial({ color: 0xd8d2c6 });
-    const fence = (x, z, w, d, h = 1.35) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fenceM);
-      m.position.set(x, h / 2, z);
-      yard.add(m);
-      box(x - w / 2, x + w / 2, z - d / 2, z + d / 2);
-    };
-    const pad = new THREE.Mesh(new THREE.CircleGeometry(26, 28), new THREE.MeshLambertMaterial({ color: 0xcbbfa8 }));
-    pad.rotation.x = -Math.PI / 2;
-    pad.position.set(K.x, 0.02, K.z + 8);
-    yard.add(pad);
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(170, 150), new THREE.MeshLambertMaterial({ color: 0x6d9350 }));
+    lawn.rotation.x = -Math.PI / 2;
+    lawn.position.set(K.x, 0.012, K.z - 6);
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(34, 42), new THREE.MeshLambertMaterial({ color: 0xd4cfc4 }));
+    quad.rotation.x = -Math.PI / 2;
+    quad.position.set(K.x, 0.03, K.z + 4);
+    yard.add(lawn, quad);
+    const concrete = new THREE.MeshLambertMaterial({ color: 0xc8c3b8 });
+    for (let s = 0; s < 4; s++) {
+      const h = 0.32 * (s + 1);
+      const zc = K.z + 6.2 + s * 2.5;
+      for (const side of [-1, 1]) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(11, h, 2.35), concrete);
+        step.position.set(K.x + side * 7.2, h / 2, zc);
+        yard.add(step);
+      }
+    }
     const cloth = new THREE.MeshLambertMaterial({ color: 0xf7f4ee, side: THREE.DoubleSide });
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.1, 6.4), cloth);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.08, 6.6), cloth);
     roof.position.set(K.x, 3.05, K.z);
     yard.add(roof);
-    const poleM = new THREE.MeshLambertMaterial({ color: 0xc8c8c8 });
-    for (const [dx, dz] of [[-3.7, -2.8], [3.7, -2.8], [-3.7, 2.8], [3.7, 2.8]]) {
+    const poleM = new THREE.MeshLambertMaterial({ color: 0xd0d0d0 });
+    for (const [dx, dz] of [[-3.8, -2.9], [3.8, -2.9], [-3.8, 2.9], [3.8, 2.9]]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.05, 6), poleM);
       pole.position.set(K.x + dx, 1.52, K.z + dz);
       yard.add(pole);
     }
+    const banner = document.createElement("canvas");
+    banner.width = 512;
+    banner.height = 96;
+    const bg = banner.getContext("2d");
+    bg.fillStyle = "#f4f1ea";
+    bg.fillRect(0, 0, 512, 96);
+    bg.fillStyle = "#1a1a1a";
+    bg.font = "bold 42px Georgia, serif";
+    bg.textAlign = "center";
+    bg.textBaseline = "middle";
+    bg.fillText("PROVE ME WRONG", 256, 50);
+    const bannerMap = new THREE.CanvasTexture(banner);
+    bannerMap.colorSpace = THREE.SRGBColorSpace;
+    const valance = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.7), new THREE.MeshLambertMaterial({ map: bannerMap, side: THREE.DoubleSide }));
+    valance.position.set(K.x, 2.55, K.z + 3.25);
+    yard.add(valance);
     const wood = new THREE.MeshLambertMaterial({ color: 0x6a5338 });
     const table = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.72), wood);
     table.position.set(K.x, 0.78, K.z + 0.85);
     const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.08), new THREE.MeshLambertMaterial({ color: 0xf4f1ea }));
     skirt.position.set(K.x, 0.4, K.z + 1.15);
-    yard.add(table, skirt);
-    const brick = new THREE.MeshLambertMaterial({ color: 0x8a6550 });
-    const bldg = new THREE.Mesh(new THREE.BoxGeometry(12, 7.4, 8), brick);
-    bldg.position.set(K.x + 17, 4.2, K.z - 6);
-    const parapet = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.45, 8.4), new THREE.MeshLambertMaterial({ color: 0x6e5040 }));
-    parapet.position.set(K.x + 17, 8.1, K.z - 6);
-    yard.add(bldg, parapet);
-    box(K.x + 11, K.x + 23, K.z - 10, K.z - 2);
-    fence(K.x, K.z - 8, 36, 0.3);
-    fence(K.x + 18, K.z + 7, 0.3, 30);
-    fence(K.x - 10, K.z + 22, 16, 0.3);
-    fence(K.x + 10, K.z + 22, 16, 0.3);
-    fence(K.x - 18, K.z + 1, 0.3, 16);
-    fence(K.x - 18, K.z + 19.4, 0.3, 6.2);
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.5), wood);
+    chair.position.set(K.x, 0.48, K.z - 0.15);
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.06), wood);
+    chairBack.position.set(K.x, 0.78, K.z - 0.38);
+    yard.add(table, skirt, chair, chairBack);
+    const brick = new THREE.MeshLambertMaterial({ color: 0x8d4e3a });
+    const glassM = new THREE.MeshLambertMaterial({ color: 0x8eb4c8 });
+    const trim = new THREE.MeshLambertMaterial({ color: 0xe7e2d8 });
+    const block = (dx, dz, w, d, h, mat, name) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(K.x + dx, h / 2, K.z + dz);
+      yard.add(mesh);
+      box(K.x + dx - w / 2, K.x + dx + w / 2, K.z + dz - d / 2, K.z + dz + d / 2);
+      for (let floor = 0; floor < Math.floor(h / 3.2); floor++) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 1.1, 0.12), glassM);
+        win.position.set(K.x + dx, 1.8 + floor * 3.1, K.z + dz + d / 2 + 0.02);
+        yard.add(win);
+      }
+      if (name) {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 96;
+        const g = c.getContext("2d");
+        g.font = "600 42px Georgia, serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.lineWidth = 8;
+        g.strokeStyle = "rgba(0,0,0,0.75)";
+        g.strokeText(name, 256, 48);
+        g.fillStyle = "#f4efe4";
+        g.fillText(name, 256, 48);
+        const map = new THREE.CanvasTexture(c);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+        label.position.set(K.x + dx, h * 0.62, K.z + dz + d / 2 + 0.8);
+        label.scale.set(name.length > 12 ? 12 : 9, 1.8, 1);
+        yard.add(label);
+      }
+      return mesh;
+    };
+    const L = UVU.losee;
+    block(L.dx, L.dz, L.w, L.d, L.h, brick, "Losee Center");
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(L.w + 0.6, 0.45, L.d + 0.6), new THREE.MeshLambertMaterial({ color: 0x6e3b2e }));
+    lip.position.set(K.x + L.dx, L.h + 0.15, K.z + L.dz);
+    yard.add(lip);
+    block(-18, -20, 16, 12, 9, trim, "Hall of Flags");
+    const flags = new THREE.Mesh(new THREE.BoxGeometry(10, 6.5, 0.2), glassM);
+    flags.position.set(K.x - 18, 4.2, K.z - 14);
+    yard.add(flags);
+    block(-34, 10, 18, 14, 10, brick, "Sorensen Center");
+    block(8, -28, 14, 10, 8, brick, "");
+    const trunk = new THREE.MeshLambertMaterial({ color: 0x5a4632 });
+    const leaf = new THREE.MeshLambertMaterial({ color: 0x3f6a34 });
+    for (const [dx, dz] of [[-24, 18], [-8, 24], [16, 20], [22, -8], [-26, -8], [6, -18]]) {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6), trunk);
+      stem.position.set(K.x + dx, 1.2, K.z + dz);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), leaf);
+      top.position.set(K.x + dx, 2.8, K.z + dz);
+      yard.add(stem, top);
+    }
+    for (const [dx, r, sy] of [[78, 34, 0.85], [108, 42, 0.7], [58, 28, 0.95], [130, 36, 0.6]]) {
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x9aa3ad }));
+      peak.scale.y = sy;
+      peak.position.set(K.x + dx, r * 1.5 * sy * 0.35, K.z - 30);
+      const snow = new THREE.Mesh(new THREE.ConeGeometry(r * 0.32, r * 0.4, 5), new THREE.MeshLambertMaterial({ color: 0xf7f9fc }));
+      snow.position.set(K.x + dx, r * 1.5 * sy * 0.72, K.z - 30);
+      yard.add(peak, snow);
+    }
+    const cloudM = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    for (let i = 0; i < 7; i++) {
+      const cloud = new THREE.Mesh(new THREE.SphereGeometry(5 + (i % 3) * 1.4, 8, 6), cloudM);
+      cloud.scale.set(2.6, 0.42, 1.15);
+      cloud.position.set(K.x + (i - 3) * 18, 28 + (i % 3) * 4, K.z + 8 - (i % 3) * 10);
+      yard.add(cloud);
+    }
+    const rail = new THREE.MeshLambertMaterial({ color: 0xc5c8cc });
+    const railAt = (x, z, w) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.05, 0.18), rail);
+      m.position.set(x, 0.55, z);
+      yard.add(m);
+      box(x - w / 2, x + w / 2, z - 0.2, z + 0.2);
+    };
+    railAt(K.x - 8, K.z + 22, 10);
+    railAt(K.x + 8, K.z + 22, 12);
     const rope = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.05, 0.05), new THREE.MeshLambertMaterial({ color: 0xc4a15a }));
     rope.position.set(K.x - 1.2, 0.92, K.z + 4);
     yard.add(rope);
-    const lamp = new THREE.PointLight(0xfff4e0, 30, 32, 1.4);
-    lamp.position.set(K.x, 3.5, K.z + 0.4);
-    yard.add(lamp);
-    const colors = [0x2c3a4a, 0x6a3a2a, 0x3a4a3a, 0x4a3a2a, 0x243044, 0x5a4030, 0x3a3a44];
+    const sun = new THREE.DirectionalLight(0xfff6df, 2.5);
+    sun.position.set(K.x + 18, 88, K.z + 36);
+    sun.target.position.set(K.x, 1, K.z);
+    yard.add(sun, sun.target);
+    const colors = [0x2c3a4a, 0x6a3a2a, 0x3a4a3a, 0x4a3a2a, 0x243044, 0x5a4030, 0x3a3a44, 0x6a3030, 0x243428];
     let n = 0;
-    for (let z = 6; z <= 16; z += 2.35) {
-      for (let x = -9; x <= 6; x += 2.25) {
-        if (Math.abs(x) < 1.5) continue;
-        const m = makeHuman({
-          coat: colors[n % colors.length],
-          skin: n % 3 === 0 ? 0xc9966e : 0xe6c0a0,
-          hat: false,
-          hair: n % 2 ? 0x3a2a1a : 0x6a5a48,
-          hairStyle: "short",
-        });
-        m.root.position.set(K.x + x, 0, K.z + z);
-        m.root.rotation.y = Math.PI;
-        yard.add(m.root);
-        n++;
+    for (let s = 0; s < 4; s++) {
+      const y = 0.32 * (s + 1);
+      const z = 6.2 + s * 2.5;
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 4; k++) {
+          const m = makeHuman({
+            coat: colors[n % colors.length],
+            skin: n % 3 === 0 ? 0xc9966e : n % 3 === 1 ? 0xe6c0a0 : 0x8d5f3e,
+            hat: n % 7 === 0,
+            hatColor: 0x2a2a2a,
+            hair: n % 2 ? 0x3a2a1a : 0x6a5a48,
+            hairStyle: "short",
+          });
+          m.root.position.set(K.x + side * (3.6 + k * 2.1), y, K.z + z);
+          m.root.rotation.y = Math.PI;
+          yard.add(m.root);
+          n++;
+        }
       }
     }
     scene.add(yard);
@@ -1192,8 +1324,18 @@ const stages = {
       update(dt) {
         guards.forEach((g) => g.update(dt));
         ui.detect(!player.car && guards.some((g) => g.sees(player.pos)) ? 0.45 : 0);
+        if (stage?.markers) {
+          for (const m of stage.markers) {
+            const beam = m.mesh?.children?.[0];
+            if (beam && beam.scale.y > 0.2) {
+              beam.scale.y = 0.035;
+              beam.position.y = 1.1;
+            }
+          }
+        }
       },
       cleanup: () => {
+        utahSky(false);
         scene.remove(yard);
         guards.forEach((g) => g.remove(scene));
         ui.detect(null);
@@ -1864,8 +2006,8 @@ function kirkScreen() {
     h("div", { class: "screen" },
       h("div", { class: "eyebrow" }, "Orem, Utah. September 10, 2025"),
       h("h2", {}, "Save Kirk"),
-      h("p", { class: "brief" }, "You are outside a debate at Utah Valley University. Charlie Kirk is under a tent, taking questions. A shot is coming from a roof. Get to his side. Act like his bodyguard. Then you choose."),
-      h("div", { class: "note" }, "You can tell the staff you are his bodyguard. You can sneak past the fence. When you stand beside him, you can save him or let him die."),
+      h("p", { class: "brief" }, "You are in the courtyard at Utah Valley University, at noon. The sky is clear. Charlie Kirk is under a white tent, taking questions. A man is on the roof of the Losee Center. Get to Kirk's side. Act like his bodyguard. Then you choose."),
+      h("div", { class: "note" }, "You can tell the staff you are his bodyguard. You can sneak past the barricade. When you stand beside him, you can save him or let him die."),
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start-kirk", onclick: beginKirk }, "Begin")));
 }
@@ -1915,6 +2057,7 @@ function hearCrowd() {
 }
 
 function backToMenu() {
+  utahSky(false);
   ended = false;
   endingNow = false;
   pauseMenu = false;
