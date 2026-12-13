@@ -178,7 +178,9 @@ export function subtitle(name, text, kind = "") {
   $.sub.className = `sub ${kind}`;
   $.subName.textContent = name || "";
   $.subName.classList.toggle("hidden", !name);
-  $.subText.replaceChildren(...fmt(text));
+  const narrating = kind === "cap" || kind === "warn";
+  const body = narrating ? `(${text})` : name ? `"${text}"` : text;
+  $.subText.replaceChildren(...fmt(body));
 }
 
 export function choices(labels) {
@@ -236,6 +238,7 @@ export const controlsList = () =>
       ["Space", "Jump, handbrake, skip a line"],
       ["E", "Car door, use things"],
       ["F / click", "Swing"],
+      ["G / right click", "Kick. Also when they are down."],
       ["H", "Horn"],
       ["1 2 3 4", "Hold to decide"],
       ["Tab", "What you have"],

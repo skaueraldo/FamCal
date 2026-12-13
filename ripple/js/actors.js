@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, PITCH, ROAD } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -209,10 +209,31 @@ export function makeHuman(opts = {}) {
   }
 
   return {
-    root, body, head, armL, armR, legL, legR, phase: 0, punchT: 0, robe: robed,
+    root, body, head, armL, armR, legL, legR, phase: 0, punchT: 0, kickT: 0, robe: robed,
     animate(dt, speed) {
       this.phase += dt * (2 + speed * 1.9);
       const a = Math.sin(this.phase) * Math.min(0.95, speed * 0.2);
+      if (this.kickT > 0) {
+        const dur = this.kickDur || 0.48;
+        const swing = Math.sin(Math.min(1, 1 - this.kickT / dur) * Math.PI);
+        if (this.robe) legR.visible = true;
+        legL.rotation.x = 0.2;
+        legR.rotation.x = -swing * 1.5;
+        body.rotation.x = swing * 0.28;
+        armL.rotation.x = -0.4;
+        armR.rotation.x = 0.55;
+        armL.rotation.z = 0.25;
+        armR.rotation.z = -0.2;
+        body.rotation.y = -swing * 0.12;
+        this.kickT -= dt;
+        if (this.kickT <= 0) {
+          body.rotation.x = 0;
+          body.rotation.y = 0;
+          legR.rotation.x = 0;
+          armR.rotation.z = 0;
+          if (this.robe) legR.visible = false;
+        }
+      } else {
       legL.rotation.x = a;
       legR.rotation.x = -a;
       if (this.punchT > 0) {
@@ -242,6 +263,7 @@ export function makeHuman(opts = {}) {
         armL.rotation.z = -0.04;
         armR.rotation.z = 0.04;
         body.rotation.y = 0;
+      }
       }
       body.position.y = Math.abs(Math.cos(this.phase)) * 0.05 * Math.min(1, speed / 2);
     },
@@ -748,19 +770,23 @@ export class Ped {
   }
 }
 
+const LANE = PITCH / 2 - ROAD / 4;
+const TURN = 8;
+const LOOP = (2 * (LANE - TURN) + (Math.PI * TURN) / 2) * 4;
+
 export class Traffic {
   constructor(car, i, j, r) {
     this.car = car;
     car.kind = "traffic";
     this.c = blockCenter(i, j);
-    this.t = r() * 328;
+    this.t = r() * LOOP;
     this.active = true;
     this.speed = 0;
     this.place(0);
     car.heading = this.tangent();
   }
   pointAt(t) {
-    const h = 41, r = 22;
+    const h = LANE, r = TURN;
     const straight = 2 * (h - r);
     const arc = (Math.PI * r) / 2;
     const side = straight + arc;

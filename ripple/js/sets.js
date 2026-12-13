@@ -399,6 +399,7 @@ export function buildSet(name, ctx) {
       break;
     }
     case "barber":
+    case "offer":
     case "donrobe": {
       park(-68, 4.6, Math.PI / 2);
       perk(-61, 8.6, { x: -59, z: 9.8 });
@@ -406,15 +407,38 @@ export function buildSet(name, ctx) {
       actors.barnett.armR.rotation.x = -0.9;
       autoCams([["barnett", "perkins", 1], ["perkins", "barnett", -1]]);
       cams.wide = shot([-57.2, 1.62, 5.4], [-60.1, 1.42, 9.15], [-57.6, 1.58, 6.1], 36);
-      const offering = ctx.node === "k_recruit2" || ctx.node === "k_robe" || ctx.node === "k_robe_no";
+      const offering = ctx.node === "k_recruit2";
       let cloth = null;
       if (offering) {
-        cloth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.26), lam(0xf7f4ee));
-        cloth.position.set(0.02, -0.42, 0.28);
-        actors.barnett.armR.add(cloth);
-        actors.barnett.armR.rotation.x = -1.2;
+        const white = lam(0xf7f4ee);
+        const fold = lam(0xe7e2d4);
+        cloth = new THREE.Group();
+        const stack = [
+          [0.30, 0.04, 0.18, 0, 0, 0, white],
+          [0.26, 0.035, 0.15, 0.015, 0.038, 0.01, fold],
+          [0.20, 0.03, 0.12, -0.01, 0.07, -0.008, white],
+        ];
+        for (const [w, h, d, x, y, z, mat] of stack) {
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          slab.position.set(x, y, z);
+          cloth.add(slab);
+        }
+        cloth.position.set(0, 1.05, 0.36);
+        cloth.rotation.x = -0.35;
+        actors.barnett.body.add(cloth);
+        actors.barnett.armL.rotation.x = -1.05;
+        actors.barnett.armR.rotation.x = -1.05;
+        actors.barnett.armL.rotation.z = 0.42;
+        actors.barnett.armR.rotation.z = -0.42;
         actors.barnett.posed = true;
-        cams.offer = front(actors.barnett, 2.3, 0.35, -0.02);
+        const b = actors.barnett.root.position;
+        const face = actors.barnett.root.rotation.y;
+        const f = V(Math.sin(face), 0, Math.cos(face));
+        const right = V(-f.z, 0, f.x);
+        const eye = V(b.x, b.y + 1.32, b.z).addScaledVector(f, 1.85).addScaledVector(right, 0.42);
+        const look = V(b.x, b.y + 1.08, b.z).addScaledVector(f, 0.28);
+        cams.offer = { eye, eye2: eye.clone().addScaledVector(right, 0.04), look, fov: 30 };
+        cams.choice = cams.offer;
       }
       if (ctx.node === "k_robe") {
         let t = 0;

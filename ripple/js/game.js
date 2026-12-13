@@ -308,6 +308,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
+  audio.unlock();
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("wheel", (e) => {
@@ -330,6 +331,7 @@ canvas.addEventListener("mousedown", (e) => {
   if (paused) return;
   if (document.pointerLockElement !== canvas) lockPointer();
   else if (e.button === 0) pressed.add("Punch");
+  else if (e.button === 2) pressed.add("Kick");
 });
 function lockPointer() {
   try { canvas.requestPointerLock()?.catch?.(() => {}); } catch {}
@@ -1187,7 +1189,36 @@ function updatePlayer(dt) {
   if (player.jump === 0) player.vy = 0;
 
   player.punchCool -= dt;
-  if ((pressed.has("KeyF") || pressed.has("Punch")) && player.punchCool <= 0 && !player.car) {
+  const wantKick = pressed.has("KeyG") || pressed.has("Kick");
+  const wantPunch = pressed.has("KeyF") || pressed.has("Punch");
+  if (wantKick && player.punchCool <= 0 && !player.car) {
+    player.model.kickDur = 0.48;
+    player.model.kickT = 0.48;
+    player.punchCool = 0.5;
+    const f = new THREE.Vector3(Math.sin(player.heading), 0, Math.cos(player.heading));
+    let hit = false;
+    const boot = (actor) => {
+      if (!actor || actor.state === "dead") return;
+      const down = actor.state === "out" || (actor.fallen || 0) > 0.4;
+      const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z, d = Math.hypot(dx, dz);
+      const reach = down ? 2.4 : 2.05;
+      const facing = (dx * f.x + dz * f.z) / (d || 1);
+      if (d < reach && (facing > (down ? -0.2 : 0.15) || (down && d < 1.25))) {
+        const res = actor.hurt(down ? 36 : 30, f.x, f.z);
+        if (res === "dead") noteKill();
+        hit = true;
+      }
+    };
+    for (const foe of stage?.foes || []) boot(foe);
+    for (const p of peds) boot(p);
+    if (hit) {
+      combo++;
+      comboT = 1.5;
+      ui.comboFlash(combo, "kick");
+      audio.sfx("kick");
+      camShake = 0.16;
+    }
+  } else if (wantPunch && player.punchCool <= 0 && !player.car) {
     const step = Math.min(combo, 2);
     const style = PUNCH_STYLES[step];
     player.model.punchStyle = style;
@@ -1521,6 +1552,7 @@ function chips(list, key) {
 }
 
 function startScreen() {
+  audio.music("bureau");
   ui.hideHud(true);
   ui.overlay(
     h("div", { class: "team-poster", "aria-hidden": "true" },
@@ -1725,6 +1757,7 @@ function finishVote(won) {
 
 function freeRoam() {
   ended = false;
+  audio.music("road");
   ui.overlay();
   setStage("free");
   paused = false;

@@ -70,7 +70,7 @@ export const nodes = {
   },
 
   k_recruit2: {
-    set: "barber",
+    set: "offer",
     lines: (s) => [
       ...(s.has("askedPolice")
         ? [

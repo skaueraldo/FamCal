@@ -86,32 +86,91 @@ function noise(bus, { start, dur = 0.15, gain = 0.05, band = 1800, q = 0.8 }) {
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+function pulse(bus, t, kind) {
+  if (kind === "kick") {
+    tone(bus, { freq: 118, slideTo: 46, start: t, type: "sine", gain: 0.16, attack: 0.002, release: 0.14 });
+  } else if (kind === "hat") {
+    noise(bus, { start: t, dur: 0.035, gain: 0.028, band: 6200, q: 0.7 });
+  } else {
+    noise(bus, { start: t, dur: 0.08, gain: 0.045, band: 1600, q: 0.7 });
+    tone(bus, { freq: 190, slideTo: 110, start: t, type: "triangle", gain: 0.04, attack: 0.002, release: 0.08 });
+  }
+}
+
+function playChord(bus, t, notes, gain, release) {
+  notes.forEach((m, k) => tone(bus, {
+    freq: mtof(m), start: t + k * 0.02, type: "triangle", gain, attack: 0.04, release, detune: k % 2 ? 5 : -5, filter: 1800,
+  }));
+}
+
+// Each theme moves through sections, so the same mission does not sit on one loop.
 const themes = {
   bureau: {
-    beat: 1.4,
+    beat: 0.52,
     step(bus, t, i) {
-      const chords = [[50, 57, 64, 69], [48, 55, 62, 67], [46, 53, 60, 65], [45, 52, 59, 64]];
-      if (i % 4 === 0) {
-        chords[(i / 4) % chords.length].forEach((m, k) =>
-          tone(bus, { freq: mtof(m), start: t + k * 0.05, gain: 0.035, attack: 1.6, release: 5, detune: k % 2 ? 6 : -6 }));
-      }
-      if (Math.random() < 0.5) tone(bus, { freq: mtof(pick([74, 76, 79, 81, 84, 86])), start: t, gain: 0.03, attack: 0.01, release: 2.4 });
+      const songs = [
+        [[60, 64, 67], [57, 60, 64], [65, 69, 72], [62, 65, 69]],
+        [[53, 57, 60], [55, 58, 62], [48, 52, 55], [50, 53, 57]],
+        [[67, 71, 74], [64, 67, 72], [69, 72, 76], [65, 69, 72]],
+        [[60, 64, 67, 71], [57, 60, 64, 69], [62, 65, 69], [59, 62, 67]],
+      ];
+      const section = Math.floor(i / 16) % songs.length;
+      const chords = songs[section];
+      const pos = i % 8;
+      const chord = chords[Math.floor(i / 8) % chords.length];
+      if (pos === 0) playChord(bus, t, chord, 0.03, 2.2);
+      if (pos % 2 === 0) pulse(bus, t, "kick");
+      else pulse(bus, t, "hat");
+      const bass = chord[0] - 12;
+      if (pos === 0 || pos === 3 || pos === 5) tone(bus, { freq: mtof(bass), start: t, type: "triangle", gain: 0.07, attack: 0.01, release: 0.42, filter: 500 });
+      const melody = [chord[2] + 12, chord[1] + 12, chord[2] + 12, chord[0] + 24, chord[1] + 12, chord[2] + 12, chord[3] ? chord[3] + 12 : chord[2] + 12, chord[0] + 12];
+      if (section !== 1 || pos % 2 === 0) tone(bus, { freq: mtof(melody[pos]), start: t, type: "sine", gain: 0.035, attack: 0.01, release: section === 2 ? 0.7 : 0.38, filter: 2800 });
+    },
+  },
+
+  road: {
+    beat: 0.46,
+    step(bus, t, i) {
+      const songs = [
+        [[50, 57, 60, 65], [48, 55, 60, 64], [53, 57, 60, 65], [46, 53, 58, 62]],
+        [[55, 59, 62], [53, 57, 60], [50, 57, 62], [48, 55, 60]],
+        [[60, 64, 67], [62, 65, 69], [57, 60, 64], [55, 59, 62]],
+      ];
+      const section = Math.floor(i / 16) % songs.length;
+      const chord = songs[section][Math.floor(i / 4) % songs[section].length];
+      const pos = i % 8;
+      if (pos === 0) playChord(bus, t, chord, 0.028, 1.6);
+      if (pos % 2 === 0) pulse(bus, t, "kick");
+      if (pos % 2 === 1) pulse(bus, t, "hat");
+      if (pos === 4) pulse(bus, t, "snare");
+      const walk = [0, 0, 7, 0, 3, 0, 7, 5];
+      tone(bus, { freq: mtof(chord[0] - 12 + (section === 1 ? walk[pos] : 0)), start: t, type: "triangle", gain: 0.06, attack: 0.008, release: 0.28, filter: 420 });
+      if (pos === 2 || pos === 6 || section === 2) tone(bus, { freq: mtof(chord[pos % chord.length] + 12), start: t, type: "sine", gain: 0.03, attack: 0.01, release: 0.32 });
     },
   },
 
   suffrage: {
     beat: 0.34,
     step(bus, t, i) {
-      const chords = [[53, 57, 60, 65], [48, 55, 60, 64], [50, 57, 62, 65], [46, 53, 58, 62]];
-      const bar = Math.floor(i / 8) % chords.length;
-      const c = chords[bar];
+      const songs = [
+        [[53, 57, 60, 65], [48, 55, 60, 64], [50, 57, 62, 65], [46, 53, 58, 62]],
+        [[55, 60, 64, 67], [53, 57, 60, 65], [50, 55, 60, 65], [48, 53, 58, 62]],
+        [[60, 64, 67, 72], [57, 60, 64, 69], [55, 59, 62, 67], [53, 57, 60, 65]],
+        [[46, 53, 58, 65], [48, 55, 60, 67], [50, 57, 62, 69], [45, 52, 57, 64]],
+      ];
+      const section = Math.floor(i / 32) % songs.length;
+      const chords = songs[section];
+      const c = chords[Math.floor(i / 8) % chords.length];
       const pos = i % 8;
-      const pattern = [0, 1, 2, 3, 2, 1, 2, 3];
-      const m = c[pattern[pos]] + 12;
-      tone(bus, { freq: mtof(m), start: t, type: "triangle", gain: pos === 0 ? 0.07 : 0.045, attack: 0.005, release: 0.7, filter: 2600 });
-      if (pos === 0 || pos === 4) tone(bus, { freq: mtof(c[0] - 12), start: t, gain: 0.1, attack: 0.01, release: 1.3 });
-      if (pos === 0) c.forEach((n) => tone(bus, { freq: mtof(n), start: t, gain: 0.018, attack: 0.6, release: 2.4 }));
-      if (pos === 6 && Math.random() < 0.4) tone(bus, { freq: mtof(c[3] + 24), start: t, type: "sine", gain: 0.03, release: 1.5 });
+      const pattern = section === 2 ? [2, 1, 3, 0, 2, 3, 1, 0] : [0, 1, 2, 3, 2, 1, 2, 3];
+      const m = c[pattern[pos] % c.length] + (section === 3 ? 0 : 12);
+      tone(bus, { freq: mtof(m), start: t, type: "triangle", gain: pos === 0 ? 0.07 : 0.042, attack: 0.005, release: 0.55, filter: 2600 });
+      if (pos === 0 || pos === 4) {
+        pulse(bus, t, "kick");
+        tone(bus, { freq: mtof(c[0] - 12), start: t, gain: 0.09, attack: 0.01, release: 0.9, filter: 500 });
+      } else if (pos % 2 === 1) pulse(bus, t, "hat");
+      if (pos === 0) playChord(bus, t, c, 0.016, 2.1);
+      if (pos === 6 && section % 2 === 1) tone(bus, { freq: mtof(c[c.length - 1] + 12), start: t, type: "sine", gain: 0.028, release: 0.9 });
     },
   },
 
@@ -142,14 +201,26 @@ const themes = {
       return nodes;
     },
     step(bus, t, i) {
+      const section = Math.floor(i / 16) % 4;
+      const lines = [
+        [63, 62, 63, 58, 62, 63, 67, 63],
+        [67, 65, 63, 62, 58, 62, 63, 58],
+        [70, 67, 65, 63, 62, 63, 58, 55],
+        [58, 62, 63, 67, 63, 62, 58, 55],
+      ];
+      if (i % 4 === 0) pulse(bus, t, "kick");
+      if (i % 8 === 4) pulse(bus, t, "snare");
       if (i % 8 === 0) {
-        tone(bus, { freq: mtof(26), start: t, type: "triangle", gain: 0.14, attack: 0.005, release: 3.2, filter: 600 });
-        tone(bus, { freq: mtof(38), start: t, type: "triangle", gain: 0.06, attack: 0.005, release: 3, filter: 900 });
+        const root = [38, 36, 41, 34][section];
+        tone(bus, { freq: mtof(root), start: t, type: "triangle", gain: 0.1, attack: 0.005, release: 2.4, filter: 520 });
       }
-      if (i % 8 === 5 && Math.random() < 0.5) tone(bus, { freq: mtof(pick([63, 69, 74, 75])), start: t, type: "sine", gain: 0.025, attack: 0.3, release: 3 });
+      if (section > 0 && i % 2 === 0) {
+        tone(bus, { freq: mtof(lines[section][(i / 2) % 8]), start: t, type: "sine", gain: 0.028, attack: 0.08, release: 1.1, filter: 1400 });
+      }
+      if (section === 0 && i % 8 === 5) tone(bus, { freq: mtof(pick([63, 67, 70])), start: t, type: "sine", gain: 0.02, attack: 0.2, release: 2.2 });
       if (intensity > 0 && i % 2 === 0) {
-        tone(bus, { freq: 70, slideTo: 40, start: t, gain: 0.22, attack: 0.005, release: 0.18 });
-        tone(bus, { freq: 62, slideTo: 38, start: t + 0.22, gain: 0.16, attack: 0.005, release: 0.18 });
+        tone(bus, { freq: 70, slideTo: 40, start: t, gain: 0.18, attack: 0.005, release: 0.16 });
+        tone(bus, { freq: 62, slideTo: 38, start: t + 0.22, gain: 0.12, attack: 0.005, release: 0.16 });
       }
     },
   },
@@ -295,6 +366,10 @@ export function sfx(name) {
     case "punch":
       noise(sfxBus, { start: t, dur: 0.12, gain: 0.25, band: 250, q: 1 });
       tone(sfxBus, { freq: 120, slideTo: 60, start: t, gain: 0.2, release: 0.12 });
+      break;
+    case "kick":
+      noise(sfxBus, { start: t, dur: 0.16, gain: 0.32, band: 180, q: 1.1 });
+      tone(sfxBus, { freq: 90, slideTo: 40, start: t, type: "sine", gain: 0.28, release: 0.18 });
       break;
     case "crash":
       noise(sfxBus, { start: t, dur: 0.4, gain: 0.3, band: 900, q: 0.5 });
