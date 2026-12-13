@@ -19,7 +19,7 @@ export const CAST = {
   kirk: "Charlie Kirk",
   staff: "Event staff",
   shop: "Clerk (Republican Store)",
-  randy: "Randy (leads the charge)",
+  randy: "Randy (fat guy)",
   biden: "Biden",
 };
 

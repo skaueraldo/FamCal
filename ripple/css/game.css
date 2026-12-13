@@ -40,10 +40,12 @@ body.in-cinema #hud, body.in-cinema #toasts, body.in-cinema #pops, body.in-cinem
 .stat.ev { color: var(--warm); }
 
 #speed { position: absolute; right: 30px; bottom: 26px; font-family: var(--serif); font-size: 30px; font-style: italic; }
+#cash { position: absolute; right: 30px; top: 22px; font-family: var(--type); font-size: 18px; letter-spacing: 0.12em; color: #e8c14a; }
 #weapon-name { position: absolute; right: 30px; bottom: 64px; font-family: var(--type); font-size: 13px; letter-spacing: 0.14em; color: var(--warm); }
-#wheel { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 24; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 340px; pointer-events: auto; }
-#wheel .slice { background: rgba(10, 12, 16, 0.88); border: 1px solid rgba(232, 196, 124, 0.45); color: var(--ink); padding: 16px 12px; font-family: var(--serif); font-size: 18px; cursor: pointer; }
+#wheel { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 24; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; width: 520px; pointer-events: auto; }
+#wheel .slice { background: rgba(10, 12, 16, 0.88); border: 1px solid rgba(232, 196, 124, 0.45); color: var(--ink); padding: 14px 10px; font-family: var(--serif); font-size: 18px; cursor: pointer; }
 #wheel .slice.on { background: #9c1c1c; border-color: #f4f1ea; }
+#wheel .slice.locked { opacity: 0.5; }
 #wheel .slice span { display: block; font-family: var(--type); font-size: 11px; letter-spacing: 0.16em; opacity: 0.7; margin-bottom: 4px; }
 #bark { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); z-index: 18; text-align: center; max-width: 640px; pointer-events: none; }
 #bark .who { font-family: var(--type); font-size: 12px; letter-spacing: 0.16em; color: var(--warm); }

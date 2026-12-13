@@ -39,6 +39,8 @@ export const LM = {
   radio: bc(6, 5, -37, 0),
   paper: bc(1, 5, 37, 0),
   phone: bc(4, 3, -36, -36),
+  diddy: bc(4, 3, -17, -17),
+  gun: bc(4, 3, 17, -17),
   portal: bc(0, 7, 0, 0),
   rally: { x: 860, z: 0 },
   cross: { x: 905, z: 0 },
@@ -520,6 +522,14 @@ export function buildWorld(scene) {
           buildGopStore(scene, c.x + lx, c.z + lz);
           return;
         }
+        if (i === 4 && j === 3 && lx < 0 && lz < 0) {
+          buildClub(scene, c.x + lx, c.z + lz);
+          return;
+        }
+        if (i === 4 && j === 3 && lx > 0 && lz < 0) {
+          buildGunShop(scene, c.x + lx, c.z + lz);
+          return;
+        }
         let w = 30, d = 30;
         let hgt = 8 + r() * 16;
         const centerness = 1 - Math.hypot(c.x, c.z) / (HALF * 1.2);
@@ -540,7 +550,6 @@ export function buildWorld(scene) {
           else style = r() < 0.45 ? "house" : "office";
         }
         if (i === 3 && j === 3 && lx > 0 && lz > 0) style = "cafe";
-        if (i === 4 && j === 3 && lx < 0 && lz < 0) style = "store";
         if (style === "house") { w = 15 + r() * 6; d = 13 + r() * 4; hgt = 6 + r() * 2.2; }
         if (style === "cafe") { w = 18; d = 13; hgt = 6.5; }
         if (style === "store") { w = 20 + r() * 8; d = 15; hgt = 8 + r() * 3; }
@@ -610,6 +619,8 @@ export function buildWorld(scene) {
   labels.push(["Highway", 258, 10, -680]);
   labels.push(["Utah Valley", LM.kirk.x, 18, LM.kirk.z + 6]);
   labels.push(["Republican Store", LM.gop.x, 12, LM.gop.z]);
+  labels.push(["Diddy's Club", LM.diddy.x, 8, LM.diddy.z - 11]);
+  labels.push(["Gun Shop", LM.gun.x, 8, LM.gun.z - 11]);
   addCountryTrees(r);
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
@@ -856,6 +867,180 @@ function clothTex(kind) {
   });
 }
 
+function buildClub(scene, x, z) {
+  LM.diddy.x = x;
+  LM.diddy.z = z;
+  const w = 16, d = 14, h = 5.6;
+  const wallM = new THREE.MeshLambertMaterial({ color: 0x2c2638 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x0c0b10 });
+  const addWall = (ww, hh, dd, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), wallM);
+    m.position.set(px, py, pz);
+    scene.add(m);
+  };
+  const lobby = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.08, 5.2), dark);
+  lobby.position.set(x, 0.24, z - 3.6);
+  scene.add(lobby);
+  const pit = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.12, 3.4), new THREE.MeshLambertMaterial({ color: 0x3a1848 }));
+  pit.position.set(x, -3.6, z + 4.7);
+  scene.add(pit);
+  const run = 4.75, drop = 3.75;
+  const rampLen = Math.hypot(run, drop);
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, rampLen), new THREE.MeshLambertMaterial({ color: 0x2a2430 }));
+  ramp.position.set(x, 0.2 - drop / 2, z + 1.18);
+  ramp.rotation.x = Math.atan2(drop, run);
+  scene.add(ramp);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.18, 3.5), new THREE.MeshLambertMaterial({ color: 0x121018 }));
+  slab.position.set(x, -0.12, z + 4.6);
+  scene.add(slab);
+  addWall(w, h, 0.35, x, h / 2, z + d / 2);
+  addWall(0.35, h, d, x - w / 2, h / 2, z);
+  addWall(0.35, h, d, x + w / 2, h / 2, z);
+  addWall((w - 2.6) / 2, h, 0.35, x - (w + 2.6) / 4, h / 2, z - d / 2);
+  addWall((w - 2.6) / 2, h, 0.35, x + (w + 2.6) / 4, h / 2, z - d / 2);
+  addWall(2.6, h - 2.7, 0.35, x, 2.7 + (h - 2.7) / 2, z - d / 2);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), new THREE.MeshLambertMaterial({ color: 0x1a1720 }));
+  ceil.position.set(x, h, z);
+  scene.add(ceil);
+  ceilings.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: h - 0.3 });
+  ceilings.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z + 2.7, maxZ: z + d / 2 - 0.2, y: -0.22, onlyBelow: 0.5 });
+  addBox(x - w / 2 - 0.2, x + w / 2 + 0.2, z + d / 2 - 0.2, z + d / 2 + 0.2);
+  addBox(x - w / 2 - 0.2, x - w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x + w / 2 - 0.2, x + w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x - w / 2, x - 1.3, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  addBox(x + 1.3, x + w / 2, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  addBox(x - 1.95, x - 1.45, z - 1.15, z + 3.15);
+  addBox(x + 1.45, x + 1.95, z - 1.15, z + 3.15);
+  const hinge = new THREE.Group();
+  hinge.position.set(x - 1.05, 0, z - d / 2 + 0.05);
+  hinge.rotation.y = -1.15;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.05, 2.5, 0.07), new THREE.MeshLambertMaterial({ color: 0x100e14 }));
+  leaf.position.set(1.02, 1.3, 0);
+  hinge.add(leaf);
+  scene.add(hinge);
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 1.5), new THREE.MeshLambertMaterial({ color: 0xc23b8a }));
+  awn.position.set(x, 3.05, z - d / 2 - 0.7);
+  scene.add(awn);
+  const neon = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.6, 1.15),
+    new THREE.MeshBasicMaterial({ map: signTex("Diddy's Club", "#ff4fd8", "#140814") }),
+  );
+  neon.position.set(x, 3.85, z - d / 2 - 0.4);
+  neon.rotation.y = Math.PI;
+  scene.add(neon);
+  const glowPane = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 1.5),
+    new THREE.MeshBasicMaterial({ color: 0xc060ff, transparent: true, opacity: 0.9 }),
+  );
+  glowPane.position.set(x + 4.6, 2.15, z - d / 2 - 0.4);
+  glowPane.rotation.y = Math.PI;
+  scene.add(glowPane);
+  const grate = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.15),
+    new THREE.MeshBasicMaterial({ color: 0xd070ff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+  );
+  grate.rotation.x = -Math.PI / 2;
+  grate.position.set(x + 1.2, 0.28, z - d / 2 - 1.7);
+  scene.add(grate);
+  const colors = [0xff3ec8, 0x3ecbff, 0xffc14a, 0x7a5cff];
+  const lights = [];
+  const bulbs = [];
+  [[0, 4.8, -1.6, 0], [-3.5, 4.4, -1.7, 1], [3.2, 5.2, -1.5, 2], [0, 3.6, -1.4, 3]].forEach(([dx, dz, yy, i]) => {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: colors[i] }));
+    bulb.position.set(x + dx, yy, z + dz);
+    scene.add(bulb);
+    bulbs.push(bulb);
+    const light = new THREE.PointLight(colors[i], i === 0 ? 7 : 11, i === 0 ? 16 : 11, 1.6);
+    light.position.copy(bulb.position);
+    light.userData.base = light.intensity;
+    scene.add(light);
+    lights.push(light);
+  });
+  const spill = new THREE.PointLight(0xe070ff, 9, 20, 1.8);
+  spill.position.set(x, 1.6, z - d / 2 - 0.4);
+  spill.userData.base = 9;
+  scene.add(spill);
+  lights.push(spill);
+  scene.userData.clubLights = lights;
+  scene.userData.clubBulbs = bulbs;
+  scene.userData.clubDance = [
+    [-4.2, 4.5], [-1.5, 5.2], [1.5, 4.4], [4.1, 5.1],
+    [-3.1, 3.7], [0.3, 3.9], [3.2, 3.6], [-0.2, 5.7],
+  ].map(([dx, dz]) => ({ x: x + dx, z: z + dz, y: -3.55 }));
+  scene.userData.bouncerSpot = { x: x + 2.5, z: z - 1.85, y: 0.2 };
+}
+
+function buildGunShop(scene, x, z) {
+  LM.gun.x = x;
+  LM.gun.z = z;
+  const w = 12, d = 10, h = 4.6;
+  const wallM = new THREE.MeshLambertMaterial({ color: 0x6a5a48 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a623c });
+  const addWall = (ww, hh, dd, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, dd), wallM);
+    m.position.set(px, py, pz);
+    scene.add(m);
+  };
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 0.08, d - 0.4), wood);
+  floor.position.set(x, 0.16, z);
+  scene.add(floor);
+  addWall(w, h, 0.3, x, h / 2, z + d / 2);
+  addWall(0.3, h, d, x - w / 2, h / 2, z);
+  addWall(0.3, h, d, x + w / 2, h / 2, z);
+  addWall((w - 2.4) / 2, h, 0.3, x - (w + 2.4) / 4, h / 2, z - d / 2);
+  addWall((w - 2.4) / 2, h, 0.3, x + (w + 2.4) / 4, h / 2, z - d / 2);
+  addWall(2.4, h - 2.6, 0.3, x, 2.6 + (h - 2.6) / 2, z - d / 2);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), new THREE.MeshLambertMaterial({ color: 0xc8b8a0 }));
+  ceil.position.set(x, h, z);
+  scene.add(ceil);
+  ceilings.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: h - 0.25 });
+  addBox(x - w / 2 - 0.2, x + w / 2 + 0.2, z + d / 2 - 0.2, z + d / 2 + 0.2);
+  addBox(x - w / 2 - 0.2, x - w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x + w / 2 - 0.2, x + w / 2 + 0.2, z - d / 2, z + d / 2);
+  addBox(x - w / 2, x - 1.2, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  addBox(x + 1.2, x + w / 2, z - d / 2 - 0.2, z - d / 2 + 0.2);
+  const hinge = new THREE.Group();
+  hinge.position.set(x - 0.95, 0, z - d / 2 + 0.05);
+  hinge.rotation.y = -1.05;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.45, 0.07), new THREE.MeshLambertMaterial({ color: 0x3c2e22 }));
+  leaf.position.set(0.92, 1.28, 0);
+  hinge.add(leaf);
+  scene.add(hinge);
+  addShopSign(scene, "Gun Shop", x, z, w, d, "z", -1, 3.7);
+  const gunFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 0.85),
+    new THREE.MeshBasicMaterial({ map: signTex("Gun Shop", "#f6e7a8", "#1a120c") }),
+  );
+  gunFace.position.set(x, 3.7, z - d / 2 - 0.4);
+  gunFace.rotation.y = Math.PI;
+  scene.add(gunFace);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.05, 0.7), wood);
+  counter.position.set(x, 0.62, z + 2.2);
+  scene.add(counter);
+  addBox(x - 2.1, x + 2.1, z + 1.85, z + 2.55);
+  const gunMat = new THREE.MeshLambertMaterial({ color: 0x1a1c20 });
+  const woodBit = new THREE.MeshLambertMaterial({ color: 0x6a4328 });
+  [[-1.2, 0.55], [0.9, 0.85]].forEach(([dx, len]) => {
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, len), gunMat);
+    barrel.position.set(x + dx, 1.2, z + 2.15);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.07), woodBit);
+    grip.position.set(x + dx, 1.08, z + 2.15 - len * 0.35);
+    scene.add(barrel, grip);
+  });
+  const tag = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.2, 0.7),
+    new THREE.MeshLambertMaterial({ map: signTex("Pistol $160   Shotgun $280", "#f4efe2", "#3c2a18"), side: THREE.DoubleSide }),
+  );
+  tag.position.set(x, 1.7, z + 2.55);
+  tag.rotation.y = Math.PI;
+  scene.add(tag);
+  const light = new THREE.PointLight(0xffe2b8, 12, 12, 1.6);
+  light.position.set(x, 3.6, z);
+  scene.add(light);
+  scene.userData.gunCounter = { x, z: z + 1.2 };
+  scene.userData.gunClerkSpot = { x, z: z + 2.9, y: 0.2 };
+}
+
 function buildGopStore(scene, x, z) {
   const w = 18, d = 14, h = 6.2;
   const red = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
@@ -1004,8 +1189,32 @@ function buildCapitol(scene, c) {
   }
   const shellH = 16;
   wall(c.x, shellH / 2, c.z - 24, 56, shellH, 0.5);
-  wall(c.x - 28, shellH / 2, c.z - 6, 0.5, shellH, 36);
   wall(c.x + 28, shellH / 2, c.z - 6, 0.5, shellH, 36);
+  const westX = c.x - 28;
+  const westPiece = (z0, z1, y0, y1) => {
+    const wz = (z0 + z1) / 2;
+    const wd = Math.abs(z1 - z0);
+    const wy = (y0 + y1) / 2;
+    const wh = Math.abs(y1 - y0);
+    box(0.5, wh, wd, wallM, westX, wy, wz);
+    addBox(westX - 0.28, westX + 0.28, Math.min(z0, z1), Math.max(z0, z1));
+  };
+  westPiece(c.z + 12, c.z - 18, 0, shellH);
+  westPiece(c.z - 20.5, c.z - 24, 0, shellH);
+  westPiece(c.z - 20.5, c.z - 18, 0, 8.35);
+  westPiece(c.z - 20.5, c.z - 18, 10.45, shellH);
+  const frame = new THREE.MeshLambertMaterial({ color: 0x4a4038 });
+  box(0.12, 2.2, 0.14, frame, westX + 0.32, 9.4, c.z - 18.05);
+  box(0.12, 2.2, 0.14, frame, westX + 0.32, 9.4, c.z - 20.45);
+  box(0.12, 0.14, 2.55, frame, westX + 0.32, 10.42, c.z - 19.25);
+  box(0.12, 0.14, 2.55, frame, westX + 0.32, 8.38, c.z - 19.25);
+  const glass = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.25, 1.9),
+    new THREE.MeshBasicMaterial({ color: 0xb7d4ea, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
+  );
+  glass.position.set(westX + 0.36, 9.4, c.z - 19.25);
+  glass.rotation.y = Math.PI / 2;
+  scene.add(glass);
   wall(c.x - 15, shellH / 2, c.z + 12.3, 26, shellH, 0.5);
   wall(c.x + 15, shellH / 2, c.z + 12.3, 26, shellH, 0.5);
   const hinge = new THREE.Group();
@@ -1016,15 +1225,37 @@ function buildCapitol(scene, c) {
   scene.add(hinge);
   scene.userData.capitolDoor = hinge;
   box(48, 0.12, 34, wood, c.x, 0.08, c.z - 6);
-  box(36, 0.25, 20, wood, c.x, 7.9, c.z - 14);
+  const stairN = 22;
+  const stairRun = 0.42;
+  const stairRise = (LM.capitolUpper - LM.capitolFloor) / stairN;
+  const zBottom = c.z + 1.2;
+  const zTop = zBottom - stairN * stairRun;
+  for (let i = 0; i < stairN; i++) {
+    const top = LM.capitolFloor + (i + 1) * stairRise;
+    const sz = zBottom - (i + 0.5) * stairRun;
+    box(4.3, 0.12, stairRun + 0.02, stone, c.x, top - 0.06, sz);
+    box(4.3, stairRise, 0.05, stone, c.x, top - stairRise / 2, sz + stairRun / 2 - 0.02);
+  }
+  const railLen = Math.hypot(stairN * stairRun, stairN * stairRise);
+  const railTilt = Math.atan2(stairN * stairRise, stairN * stairRun);
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, railLen), stone);
+    rail.position.set(c.x + side * 2.28, (LM.capitolFloor + LM.capitolUpper) / 2 + 0.85, (zBottom + zTop) / 2);
+    rail.rotation.x = railTilt;
+    scene.add(rail);
+  }
+  addBox(c.x - 2.42, c.x - 2.12, zTop, zBottom);
+  addBox(c.x + 2.12, c.x + 2.42, zTop, zBottom);
+  const slabDepth = (c.z - 23.55) - zTop;
+  box(55, 0.22, Math.abs(slabDepth), wood, c.x, 7.9, (zTop + c.z - 23.55) / 2);
+  box(24.2, 1.15, 0.16, stone, c.x - 14.7, 8.55, zTop + 0.12);
+  box(24.2, 1.15, 0.16, stone, c.x + 14.7, 8.55, zTop + 0.12);
+  addBox(c.x - 27.2, c.x - 2.45, zTop - 0.02, zTop + 0.28);
+  addBox(c.x + 2.45, c.x + 27.2, zTop - 0.02, zTop + 0.28);
   const ceilingM = new THREE.MeshLambertMaterial({ color: 0xd9d3c6 });
   box(56, 0.25, 36.6, ceilingM, c.x, 12.4, c.z - 5.9);
   ceilings.push({ minX: c.x - 28, maxX: c.x + 28, minZ: c.z - 24.2, maxZ: c.z + 12.4, y: 12.1 });
-  ceilings.push({ minX: c.x - 18, maxX: c.x + 18, minZ: c.z - 24, maxZ: c.z - 4, y: 7.55, onlyBelow: 8 });
-  for (let i = 0; i < 8; i++) {
-    const top = 1.15 + ((i + 1) / 8) * 6.85;
-    box(6.2, top, 1.5, stone, c.x, top / 2, c.z + 3.2 - i * 1.4);
-  }
+  ceilings.push({ minX: c.x - 27.6, maxX: c.x + 27.6, minZ: c.z - 23.7, maxZ: zTop + 0.15, y: 7.55, onlyBelow: 8 });
   wall(c.x - 10, 4.5, c.z + 9.2, 0.3, 7, 5.2);
   wall(c.x - 10, 4.5, c.z - 3.2, 0.3, 7, 7.2);
   wall(c.x + 10, 4.5, c.z + 9.2, 0.3, 7, 5.2);
@@ -1035,16 +1266,23 @@ function buildCapitol(scene, c) {
   wall(c.x - 11.2, 3.5, c.z - 1.5, 2, 7, 0.3);
   wall(c.x + 21.1, 3.5, c.z - 1.5, 11.8, 7, 0.3);
   wall(c.x + 11.2, 3.5, c.z - 1.5, 2, 7, 0.3);
-  wall(c.x - 6, 11, c.z - 8.2, 8, 6, 0.3);
-  wall(c.x + 6, 11, c.z - 8.2, 8, 6, 0.3);
-  wall(c.x, 11, c.z - 23.6, 16, 6, 0.3);
-  wall(c.x - 8, 11, c.z - 16, 0.3, 6, 16);
-  wall(c.x + 8, 11, c.z - 16, 0.3, 6, 16);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.5), new THREE.MeshBasicMaterial({ color: 0xc5d8ea, transparent: true, opacity: 0.45 }));
-  glass.position.set(c.x - 7.85, 9.5, c.z - 14);
-  glass.rotation.y = Math.PI / 2;
-  scene.add(glass);
-  const rug = box(10, 0.05, 12, trim, c.x, 8.05, c.z - 16);
+  const up = (x0, x1, z0, z1) => {
+    const x = (x0 + x1) / 2;
+    const z = (z0 + z1) / 2;
+    const w = Math.abs(x1 - x0);
+    const d = Math.abs(z1 - z0);
+    box(w, 4.1, d, wallM, x, 10.15, z);
+    addBox(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1));
+  };
+  up(c.x - 27.2, c.x - 5.1, c.z - 10.15, c.z - 10.45);
+  up(c.x + 5.1, c.x + 27.2, c.z - 10.15, c.z - 10.45);
+  up(c.x - 5.15, c.x - 4.85, c.z - 10.4, c.z - 12.15);
+  up(c.x - 5.15, c.x - 4.85, c.z - 13.55, c.z - 15.35);
+  up(c.x + 4.85, c.x + 5.15, c.z - 10.4, c.z - 12.15);
+  up(c.x + 4.85, c.x + 5.15, c.z - 13.55, c.z - 15.35);
+  up(c.x - 27.2, c.x - 1.6, c.z - 15.35, c.z - 15.65);
+  up(c.x + 1.6, c.x + 27.2, c.z - 15.35, c.z - 15.65);
+  const rug = box(12, 0.05, 10, trim, c.x - 8, 8.05, c.z - 19.4);
   rug.position.y = 8.05;
   box(14, 3.4, 0.08, blueM, c.x, 10.1, c.z - 23.35);
   box(2.6, 0.85, 1.2, wood, c.x - 2.6, 8.5, c.z - 18.4);
@@ -2047,11 +2285,16 @@ function stormFloorHeight(x, z) {
     const u = (c.z + 18.6 - z) / 5.6;
     return Math.max(0, Math.min(1, u)) * floor;
   }
-  if (Math.abs(x - c.x) < 3.2 && z <= c.z + 4 && z >= c.z - 7.2) {
-    const u = (c.z + 4 - z) / 11.2;
-    return floor + Math.max(0, Math.min(1, u)) * (upper - floor);
+  const n = 22;
+  const run = 0.42;
+  const rise = (upper - floor) / n;
+  const zBottom = c.z + 1.2;
+  const zTop = zBottom - n * run;
+  if (Math.abs(x - c.x) < 2.2 && z <= zBottom && z >= zTop) {
+    const i = Math.min(n - 1, Math.max(0, Math.floor((zBottom - z) / run)));
+    return floor + (i + 1) * rise;
   }
-  if (Math.abs(x - c.x) < 7.6 && z < c.z - 5.2 && z > c.z - 23.2) return upper;
+  if (Math.abs(x - c.x) < 27.3 && z < zTop && z > c.z - 23.5) return upper;
   if (Math.abs(x - c.x) < 27 && z < c.z + 12.1 && z > c.z - 23.4) return floor;
   return 0;
 }
@@ -2074,9 +2317,24 @@ function congressStepHeight(x, z) {
   return (i + 1) * rise;
 }
 
+function clubFloorHeight(x, z) {
+  const c = LM.diddy;
+  const dx = x - c.x;
+  const dz = z - c.z;
+  if (dx < -7.7 || dx > 7.7 || dz < -6.8 || dz > 6.6) return null;
+  if (Math.abs(dx) < 1.65 && dz >= -1.2 && dz <= 3.55) {
+    const u = (dz + 1.2) / 4.75;
+    return 0.2 + (-3.55 - 0.2) * Math.max(0, Math.min(1, u));
+  }
+  if (dz > 3.15) return -3.55;
+  return 0.2;
+}
+
 export function groundHeight(x, z) {
   const step = congressStepHeight(x, z) || stormFloorHeight(x, z);
   if (step) return step;
+  const club = clubFloorHeight(x, z);
+  if (club != null) return club;
   if (Math.abs(x) > HALF || Math.abs(z) > HALF) return 0;
   const lx = ((x + HALF) % PITCH + PITCH) % PITCH;
   const lz = ((z + HALF) % PITCH + PITCH) % PITCH;

@@ -431,6 +431,37 @@ export function crowd(on) {
   }, 130);
 }
 
+let partyTimer = null;
+let partyGain = null;
+let partyLevel = 0;
+let partyStep = 0;
+
+export function partyHear(amount) {
+  if (!ensure()) return;
+  if (!partyTimer) {
+    partyGain = ctx.createGain();
+    partyGain.gain.value = 0.0001;
+    partyGain.connect(master);
+    partyTimer = setInterval(() => {
+      if (!ctx || muted || partyLevel < 0.015) return;
+      const t = ctx.currentTime;
+      const i = partyStep++;
+      if (i % 2 === 0) pulse(partyGain, t, "kick");
+      else pulse(partyGain, t, "hat");
+      const bass = [36, 36, 43, 41, 36, 39, 41, 34][i % 8];
+      if (i % 2 === 0) tone(partyGain, { freq: mtof(bass), start: t, type: "sawtooth", gain: 0.055, attack: 0.004, release: 0.2, filter: 320 });
+      if (i % 4 === 2) tone(partyGain, { freq: mtof(bass + 19), start: t, type: "square", gain: 0.018, attack: 0.01, release: 0.16, filter: 1600 });
+    }, 125);
+  }
+  const target = Math.max(0, Math.min(1, amount));
+  partyLevel += (target - partyLevel) * 0.16;
+  const now = ctx.currentTime;
+  const vol = Math.max(0.0001, partyLevel * 0.72);
+  partyGain.gain.cancelScheduledValues(now);
+  partyGain.gain.setValueAtTime(Math.max(0.0001, partyGain.gain.value), now);
+  partyGain.gain.linearRampToValueAtTime(vol, now + 0.08);
+}
+
 export function crowdHear(dist, inside) {
   if (!crowdGain || !ctx) return;
   const target = crowdAmount(dist, inside);
@@ -469,6 +500,10 @@ export function sfx(name) {
     case "horn":
       tone(sfxBus, { freq: 392, start: t, type: "square", gain: 0.05, attack: 0.01, release: 0.5, filter: 1400 });
       tone(sfxBus, { freq: 494, start: t, type: "square", gain: 0.05, attack: 0.01, release: 0.5, filter: 1400 });
+      break;
+    case "shot":
+      noise(sfxBus, { start: t, dur: 0.07, gain: 0.22, band: 980, q: 0.55 });
+      tone(sfxBus, { freq: 210, slideTo: 70, start: t, type: "square", gain: 0.07, release: 0.07, filter: 1400 });
       break;
     case "punch":
       noise(sfxBus, { start: t, dur: 0.12, gain: 0.25, band: 250, q: 1 });

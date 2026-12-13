@@ -1194,37 +1194,40 @@ export function buildSet(name, ctx) {
     }
     case "oval": {
       const hallC = LM.capitolHall;
-      const s = { x: hallC.x, z: hallC.z - 36, floor: LM.capitolUpper };
+      const s = { x: hallC.x - 18, z: hallC.z - 19.2, floor: LM.capitolUpper };
       const standing = scene.userData.standingBiden;
       if (standing) standing.root.visible = false;
       cleanups.push(() => { if (standing) standing.root.visible = true; });
       const floorY = s.floor;
       const table = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.7), lam(0x4a3424));
-      table.position.set(s.x + 3.2, floorY + 0.9, s.z + 18);
+      table.position.set(s.x + 3.4, floorY + 0.9, s.z + 0.6);
       const syringe = new THREE.Group();
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.28, 8), new THREE.MeshBasicMaterial({ color: 0xf4f1ea }));
       const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 6), lam(0xc0c6cc));
       needle.position.y = 0.18;
       syringe.add(barrel, needle);
-      syringe.position.set(s.x + 3.15, floorY + 0.9, s.z + 18);
+      syringe.position.set(s.x + 3.3, floorY + 0.9, s.z + 0.6);
       const light = new THREE.PointLight(0xfff1d4, 18, 16, 1.4);
-      light.position.set(s.x, floorY + 2.4, s.z + 20);
+      light.position.set(s.x + 1.5, floorY + 2.4, s.z);
       scene.add(table, syringe, light);
       cleanups.push(() => scene.remove(table, syringe, light));
-      perk(s.x - 0.2, s.z + 17.2, 0, floorY);
-      const biden = add("biden", null, s.x + 0.2, s.z + 22.4, Math.PI, floorY);
+      perk(s.x + 3.6, s.z + 1.1, -Math.PI / 2, floorY);
+      const biden = add("biden", null, s.x + 0.6, s.z, Math.PI / 2, floorY);
+      biden.root.name = "biden-fly";
       autoCams([["biden", "perkins", 1], ["perkins", "biden", -1]]);
       let walk = -1;
       let jab = -1;
       let fly = -1;
+      let bounces = 0;
+      let stuck = false;
       const flyPos = new THREE.Vector3();
-      const flyVel = new THREE.Vector3(-26, 18, -3);
+      const flyVel = new THREE.Vector3(-16, 8, 0.2);
       tick = (dt) => {
         if (walk >= 0 && walk < 1) {
           walk = Math.min(1, walk + dt / 0.9);
-          actors.perkins.root.position.x = s.x - 0.2 + walk * 2.6;
-          actors.perkins.root.position.z = s.z + 17.2 + walk * 0.5;
-          actors.perkins.root.rotation.y = Math.atan2(2.6, 0.5);
+          actors.perkins.root.position.x = s.x + 3.6 - walk * 2.2;
+          actors.perkins.root.position.z = s.z + 1.1 - walk * 0.7;
+          actors.perkins.root.rotation.y = -Math.PI / 2;
           actors.perkins.posed = true;
           actors.perkins.armR.rotation.x = -0.4;
         }
@@ -1232,58 +1235,87 @@ export function buildSet(name, ctx) {
           jab += dt;
           const u = Math.min(1, jab / 0.8);
           const p = actors.perkins.root.position;
-          syringe.position.set(p.x + 0.22, floorY + 1.12, p.z + 0.12);
-          syringe.rotation.z = -1.15;
+          syringe.position.set(p.x - 0.15, floorY + 1.12, p.z + 0.12);
+          syringe.rotation.z = 1.15;
           actors.perkins.armR.rotation.x = -1.15 + u * 0.15;
           actors.perkins.posed = true;
         }
-        if (fly >= 0) {
+        if (fly >= 0 && !stuck) {
           fly += dt;
-          flyVel.y -= 5.2 * dt;
+          flyVel.y -= 16 * dt;
+          if (flyPos.x < hallC.x - 28.6 && flyVel.x < -6) flyVel.x = -6;
           flyPos.addScaledVector(flyVel, dt);
+          const gy = groundHeight(flyPos.x, flyPos.z);
+          if (flyPos.y <= gy + 0.2 && flyPos.y < 4) {
+            flyPos.y = gy + 0.2;
+            if (bounces < 3 && flyVel.y < -3.2) {
+              bounces += 1;
+              flyVel.y = -flyVel.y * 0.46;
+              flyVel.x *= 0.62;
+              flyVel.z *= 0.62;
+            } else {
+              stuck = true;
+              flyVel.set(0, 0, 0);
+              flyPos.y = gy + 0.22;
+            }
+          }
           biden.root.position.copy(flyPos);
-          biden.root.rotation.z = -fly * 1.4;
-          biden.root.rotation.x = fly * 0.8;
+          if (stuck) {
+            biden.root.rotation.x = Math.PI / 2;
+            biden.root.rotation.z = 0;
+            biden.root.rotation.y = -Math.PI / 2;
+          } else {
+            biden.root.rotation.z = -Math.min(1.1, fly * 0.7);
+            biden.root.rotation.x = bounces ? Math.min(1.15, 0.4 + bounces * 0.25) : Math.min(1.2, fly * 0.9);
+          }
+        }
+        if (fly >= 0) {
           const cam = cams.fly;
+          const aim = flyPos.clone().setY(flyPos.y + (stuck ? 0.35 : 0.4));
           if (cam) {
             const horiz = new THREE.Vector3(flyVel.x, 0, flyVel.z);
             if (horiz.lengthSq() < 1) horiz.set(-1, 0, 0);
             horiz.normalize();
-            cam.look.copy(flyPos);
-            cam.eye.set(flyPos.x - horiz.x * 5.5, flyPos.y + 1.5, flyPos.z - horiz.z * 5.5);
+            const back = stuck ? 8.5 : 6.2;
+            const up = stuck ? 3.2 : 1.6;
+            cam.look.copy(aim);
+            cam.eye.set(aim.x - horiz.x * back, Math.max(aim.y + up, 2.2), aim.z - horiz.z * back + 2.4);
             if (cam.eye2) cam.eye2.copy(cam.eye);
           }
           if (cams.far) {
-            cams.far.look.copy(flyPos);
-            cams.far.eye.set(flyPos.x + 18, Math.max(8, flyPos.y + 6), flyPos.z + 14);
+            cams.far.look.copy(aim);
+            cams.far.eye.set(aim.x + 7, Math.max(2.4, aim.y + 3.2), aim.z + 8);
           }
         }
       };
-      cams.wide = shot([s.x + 4.2, floorY + 2.1, s.z + 15.5], [s.x, floorY + 1.4, s.z + 21], [s.x + 2.6, floorY + 1.8, s.z + 17], 38);
+      cams.wide = shot([s.x + 5.2, floorY + 2.2, s.z + 3.4], [s.x + 0.4, floorY + 1.4, s.z], [s.x + 3.4, floorY + 1.9, s.z + 2.2], 38);
       cams.biden = front(biden, 2.5, 0.4);
       cams.walk = {
-        ...shot([s.x + 1.2, floorY + 1.8, s.z + 15.2], [s.x + 2.4, floorY + 1.1, s.z + 18], [s.x + 1.5, floorY + 1.6, s.z + 16.2], 36),
+        ...shot([s.x + 2.2, floorY + 1.8, s.z + 3.2], [s.x + 1.2, floorY + 1.1, s.z + 0.4], [s.x + 2, floorY + 1.6, s.z + 2.4], 36),
         enter: () => { walk = 0; },
       };
       cams.jab = {
-        ...shot([s.x - 0.6, floorY + 1.9, s.z + 21.2], [s.x + 2.3, floorY + 1.05, s.z + 17.6], [s.x - 0.2, floorY + 1.75, s.z + 20.4], 40),
+        ...shot([s.x + 1.2, floorY + 1.9, s.z + 2.6], [s.x + 2.4, floorY + 1.05, s.z + 0.2], [s.x + 1.4, floorY + 1.7, s.z + 2], 40),
         enter: () => { jab = 0; },
       };
       cams.fly = {
-        eye: V(s.x + 2, floorY + 4, s.z + 24),
-        look: V(s.x - 6, floorY + 2, s.z + 20),
-        eye2: V(s.x + 2, floorY + 4, s.z + 24),
+        eye: V(s.x + 2, floorY + 3.2, s.z + 3),
+        look: V(s.x - 4, floorY + 1.4, s.z),
+        eye2: V(s.x + 2, floorY + 3.2, s.z + 3),
         fov: 42,
-        dur: 4,
+        dur: 5.6,
         snap: true,
         enter: () => {
           if (fly >= 0) return;
           fly = 0;
-          flyPos.set(s.x - 6.2, floorY + 1.4, s.z + 20);
+          bounces = 0;
+          stuck = false;
+          flyPos.set(hallC.x - 26.4, floorY + 1.35, hallC.z - 19.2);
+          flyVel.set(-14, 4, 0.05);
           biden.root.position.copy(flyPos);
         },
       };
-      cams.far = shot([s.x + 10, floorY + 8, s.z + 30], [s.x - 40, floorY + 6, s.z + 10], [s.x, floorY + 7, s.z + 24], 48);
+      cams.far = shot([s.x - 6, 6, s.z + 10], [s.x - 20, 1, s.z], [s.x - 8, 4.5, s.z + 8], 48);
       break;
     }
     default: {
