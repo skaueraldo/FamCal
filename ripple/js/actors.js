@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { resolveCircle, resolveCapsule, groundHeight, bridgeHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, PITCH, ROAD } from "./world.js";
+import { resolveCircle, resolveCapsule, groundHeight, bridgeHeight, blockCenter, lineOfSight, onTrack, redLight, carBlocks, pushOut, PITCH, ROAD } from "./world.js";
 
 const mats = new Map();
 export function lam(color) {
@@ -137,7 +137,7 @@ export function makeHuman(opts = {}) {
     body.add(gut);
   }
 
-  if (!robed && !skirt) {
+  if (!robed && !skirt && !opts.tee) {
     const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.01), lam(opts.shirt || 0xe7e1d6));
     collar.position.set(0, 1.46, 0.045);
     const tie = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.008), lam(tieColor));
@@ -155,7 +155,7 @@ export function makeHuman(opts = {}) {
     arm.rotation.z = s * 0.04;
     const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052 * shape.limb, 0.22, 4, 8), coatM);
     upperArm.position.y = -0.14;
-    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044 * shape.limb, 0.18, 4, 8), coatM);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.044 * shape.limb, 0.18, 4, 8), opts.tee ? skinM : coatM);
     fore.position.y = -0.40;
     const hand = new THREE.Group();
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), handM);
@@ -670,6 +670,7 @@ export class Car {
     const f = this.forward();
     this.pos.addScaledVector(f, this.speed * dt);
     const push = resolveCapsule(this.pos, this.heading, BODY_R, BODY_REACH);
+    if (pushOut(this.pos, BODY_R) && Math.abs(this.speed) > 2) this.speed *= -0.2;
     for (const b of carBlocks) {
       if (this.pos.x < b.minX - BODY_R || this.pos.x > b.maxX + BODY_R) continue;
       if (this.pos.z < b.minZ - BODY_R || this.pos.z > b.maxZ + BODY_R) continue;

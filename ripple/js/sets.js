@@ -15,11 +15,15 @@ const LOOKS = {
   clerk: () => makeHuman({ coat: 0x2c3a4a, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xe8e2d4 }),
   hal: () => makeHuman({ coat: 0x6b5a48, skin: 0xd9b08c, hatColor: 0x3a3a3a, hair: 0x2a1f16, tieColor: 0x3a3a2a }),
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
-  kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2a2c30, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, tieColor: 0xf7f7f5 }),
+  kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2f5278, skin: 0xf0c8a2, hat: false, hair: 0x6b4424, hairStyle: "parted", shirt: 0xf7f7f5, build: "average", tee: true }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
   robed: () => makeRobed(),
 };
+
+export function makeKirk() {
+  return LOOKS.kirk();
+}
 
 export function sit(m) {
   m.legL.rotation.x = m.legR.rotation.x = -1.45;
@@ -940,38 +944,80 @@ export function buildSet(name, ctx) {
       const K = LM.kirk;
       const L = UVU.losee;
       const sx = K.x + L.dx;
-      const sz = K.z + L.dz + L.d / 2 - 0.35;
+      const edgeZ = K.z + L.dz + L.d / 2;
+      const sz = edgeZ - 2.2;
       const sy = L.h + 0.02;
+      const seated = scene.userData.seatedKirk;
+      if (seated) seated.root.visible = false;
+      cleanups.push(() => { if (seated) seated.root.visible = true; });
       const kirk = add("kirk", null, K.x, K.z, 0);
       sit(kirk);
       perk(K.x + 1.55, K.z + 0.4, -Math.PI / 2);
+      const face = Math.atan2(K.x - sx, K.z - sz);
       const shooter = add("shooter", makeHuman({
         coat: 0x2a2c30, pants: 0x24262a, skin: 0xd8b090, hat: false, hair: 0x3a2a1a, hairStyle: "short", shirt: 0x3a3a3a,
-      }), sx, sz, Math.atan2(K.x - sx, K.z - sz), sy);
+      }), sx, sz, face, sy + 0.48);
+      shooter.root.rotation.order = "YXZ";
+      shooter.root.rotation.x = Math.PI / 2;
       shooter.posed = true;
-      shooter.armR.rotation.x = -1.35;
-      shooter.armL.rotation.x = -1.15;
-      shooter.armR.rotation.z = -0.35;
+      shooter.armR.rotation.x = -0.4;
+      shooter.armL.rotation.x = -0.35;
       const rifle = new THREE.Group();
       const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.2), new THREE.MeshLambertMaterial({ color: 0x1a1a1a }));
       gun.position.set(0, 0, 0.48);
       const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.28), new THREE.MeshLambertMaterial({ color: 0x3a2a1c }));
       stock.position.set(0, -0.02, -0.12);
       rifle.add(gun, stock);
-      rifle.position.set(0.16, 1.32, 0.2);
-      rifle.rotation.x = 0.35;
+      rifle.position.set(0.16, 1.08, 0.04);
+      rifle.rotation.x = -Math.PI / 2;
       shooter.body.add(rifle);
-      const flash = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d0 }));
+      const flash = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff6d0 }));
       flash.position.set(0, 0, 1.15);
       flash.visible = false;
       rifle.add(flash);
       const flashLight = new THREE.PointLight(0xffe2a0, 0, 18, 2);
-      flashLight.position.copy(flash.position);
       scene.add(flashLight);
-      cleanups.push(() => { scene.remove(flash); scene.remove(flashLight); });
+      const aim = new THREE.Vector3(K.x - sx, 0, K.z - sz).normalize();
+      const muzzle = new THREE.Vector3(sx, sy + 0.62, sz).addScaledVector(aim, 2.05);
+      const toBody = new THREE.Vector3(K.x, 1.15, K.z + 0.05);
+      const toChair = new THREE.Vector3(K.x, 0.92, K.z - 0.32);
+      const bullet = new THREE.Group();
+      const slug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.72, 10), new THREE.MeshBasicMaterial({ color: 0xf0d56a }));
+      slug.rotation.x = Math.PI / 2;
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff8dc }));
+      tip.position.z = 0.4;
+      bullet.add(slug, tip);
+      const trailMat = new THREE.MeshBasicMaterial({ color: 0xffe7a0, transparent: true, opacity: 0.45 });
+      for (let i = 1; i <= 3; i++) {
+        const bit = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), trailMat);
+        bit.position.z = -0.42 - i * 0.22;
+        bit.scale.setScalar(1 - i * 0.18);
+        bullet.add(bit);
+      }
+      bullet.visible = false;
+      scene.add(bullet);
+      const bulletLight = new THREE.PointLight(0xffe2a0, 0, 8, 2);
+      scene.add(bulletLight);
+      const blood = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), new THREE.MeshBasicMaterial({ color: 0x8e1a16 }));
+      blood.position.set(0.02, 1.18, 0.16);
+      blood.scale.setScalar(0.01);
+      blood.visible = false;
+      kirk.body.add(blood);
+      const hole = new THREE.Group();
+      const puncture = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: 0x0c0908 }));
+      const scorch = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.085, 16), new THREE.MeshBasicMaterial({ color: 0x241c16, side: THREE.DoubleSide }));
+      const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.04, 0.05, 12), new THREE.MeshBasicMaterial({ color: 0x120e0c }));
+      pit.rotation.x = Math.PI / 2;
+      pit.position.z = -0.02;
+      hole.add(puncture, scorch, pit);
+      hole.position.set(K.x, 0.86, K.z - 0.345);
+      hole.visible = false;
+      scene.add(hole);
+      cleanups.push(() => { scene.remove(flashLight); scene.remove(bullet); scene.remove(bulletLight); scene.remove(hole); });
       let dive = -1;
       let hit = -1;
       let boom = -1;
+      let fly = -1;
       tick = (dt) => {
         if (dive >= 0) {
           dive += dt;
@@ -993,8 +1039,37 @@ export function buildSet(name, ctx) {
           flash.visible = burst > 0;
           flash.scale.setScalar(burst ? 1.7 : 0.15);
           flash.getWorldPosition(flashLight.position);
-          flashLight.intensity = burst * 120;
-          shooter.armR.rotation.x = burst > 0.5 ? -1.7 : -1.35;
+          flashLight.intensity = burst * 36;
+          shooter.armR.rotation.x = burst > 0.5 ? -0.7 : -0.4;
+        }
+        if (fly >= 0) {
+          fly += dt;
+          const u = Math.min(1, fly / 2.2);
+          const end = dive >= 0 ? toChair : toBody;
+          bullet.visible = u < 1;
+          bullet.position.lerpVectors(muzzle, end, u);
+          const dir = end.clone().sub(bullet.position);
+          const aimed = dir.lengthSq() > 0.05;
+          if (aimed) {
+            dir.normalize();
+            bullet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+          }
+          bulletLight.position.copy(bullet.position);
+          bulletLight.intensity = u < 1 ? 6 : 0;
+          const cam = cams.bullet;
+          if (cam && aimed) {
+            cam.look.copy(bullet.position).addScaledVector(dir, 6);
+            const ex = bullet.position.x - dir.x * 5.2 + flank.x * 1.5;
+            const ey = bullet.position.y + 1.7;
+            const ez = bullet.position.z - dir.z * 5.2 + flank.z * 1.5;
+            cam.eye.set(ex, ey, ez);
+            if (cam.eye2) cam.eye2.set(ex, ey, ez);
+          }
+          if (u >= 1 && dive >= 0) hole.visible = true;
+          if (u >= 1 && dive < 0) {
+            blood.visible = true;
+            blood.scale.setScalar(0.35 + Math.min(1, (fly - 2.2) / 0.5) * 1.35);
+          }
         }
         if (hit >= 0 && dive < 0) {
           hit += dt;
@@ -1002,6 +1077,8 @@ export function buildSet(name, ctx) {
           kirk.body.rotation.z = -u * 0.42;
           kirk.head.rotation.x = u * 0.7;
           kirk.body.position.y = -0.4 - u * 0.05;
+          blood.visible = true;
+          blood.scale.setScalar(Math.max(blood.scale.x, 0.8 + u * 0.9));
         }
       };
       cams.wide = shot([K.x + 5.2, 2.5, K.z + 5.5], [K.x, 1.2, K.z], [K.x + 3.2, 2.1, K.z + 3.4], 40);
@@ -1010,12 +1087,25 @@ export function buildSet(name, ctx) {
         enter: () => { dive = 0; actors.perkins.posed = true; },
       };
       cams.roof = {
-        ...shot([sx + 3.8, sy + 2.15, sz + 2.7], [sx - 0.4, sy + 1.25, sz], [sx + 2.1, sy + 1.9, sz + 1.5], 32),
+        ...shot([sx - 6.4, sy + 3.8, edgeZ + 1.6], [sx + 0.2, sy + 0.7, edgeZ - 1.15], [sx - 4.2, sy + 3.1, edgeZ + 0.4], 38, 2.2),
         enter: () => { boom = 0; },
+      };
+      const flank = new THREE.Vector3(-aim.z, 0, aim.x);
+      cams.bullet = {
+        eye: muzzle.clone().add(new THREE.Vector3(flank.x * 2.2, 0.85, flank.z * 2.2)),
+        look: muzzle.clone(),
+        eye2: muzzle.clone().add(new THREE.Vector3(flank.x * 2.2, 0.85, flank.z * 2.2)),
+        fov: 34,
+        dur: 2.6,
+        enter: () => { fly = 0; bullet.visible = true; bulletLight.intensity = 14; },
       };
       cams.hit = {
         ...shot([K.x + 2.1, 1.85, K.z + 4.4], [K.x, 1.05, K.z], [K.x + 1.2, 1.7, K.z + 2.8], 34),
-        enter: () => { hit = 0; },
+        enter: () => { hit = 0; bullet.visible = false; bulletLight.intensity = 0; },
+      };
+      cams.hole = {
+        ...shot([K.x + 3.4, 2.15, K.z + 5.2], [K.x + 0.4, 0.55, K.z + 0.5], [K.x + 2.2, 1.75, K.z + 3.4], 36),
+        enter: () => { bullet.visible = false; bulletLight.intensity = 0; hole.visible = true; },
       };
       cams.perkins = front(actors.perkins, 2.4, 0.3);
       break;

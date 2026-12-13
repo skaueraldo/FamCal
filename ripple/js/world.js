@@ -47,7 +47,7 @@ export const LM = {
   congress: { x: -1080, z: 800 },
   congressDoor: { x: -1080, z: 782 },
   congressSide: { x: -1056, z: 804 },
-  kirk: { x: 2000, z: -2000 },
+  kirk: { x: 1120, z: -1120 },
   congressSpawn: { x: -1080, z: 748 },
   farm: { x: 20, z: 960 },
   farmHouse: { x: 48, z: 985 },
@@ -62,6 +62,50 @@ export const UVU = {
 export const colliders = [];
 export const carBlocks = [];
 export const circles = [];
+export const bars = [];
+
+export function pushOut(pos, radius) {
+  let hit = false;
+  for (const b of bars) {
+    if (pos.x > b.maxX + radius || pos.x < b.minX - radius || pos.z > b.maxZ + radius || pos.z < b.minZ - radius) continue;
+    const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
+    const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+    const dx = pos.x - cx;
+    const dz = pos.z - cz;
+    const d = Math.hypot(dx, dz);
+    if (d >= radius && d > 1e-5) continue;
+    if (d > 1e-4) {
+      const k = (radius - d) / d;
+      pos.x += dx * k;
+      pos.z += dz * k;
+    } else {
+      const dl = pos.x - b.minX, dr = b.maxX - pos.x, dn = pos.z - b.minZ, ds = b.maxZ - pos.z;
+      const m = Math.min(dl, dr, dn, ds);
+      if (m === dl) pos.x = b.minX - radius;
+      else if (m === dr) pos.x = b.maxX + radius;
+      else if (m === dn) pos.z = b.minZ - radius;
+      else pos.z = b.maxZ + radius;
+    }
+    hit = true;
+  }
+  return hit;
+}
+
+function onHighway(x, z, pad = 0) {
+  const K = LM.kirk;
+  const w = 11 + pad;
+  const x0 = 258;
+  const zTurn = -1000;
+  if (Math.abs(x - x0) <= w && z <= -330 + pad && z >= zTurn - pad) return true;
+  if (Math.abs(z - zTurn) <= w && x >= x0 - pad && x <= K.x + pad) return true;
+  if (Math.abs(x - K.x) <= w && z <= zTurn + pad && z >= K.z + 28 - pad) return true;
+  return false;
+}
+
+function campusClear(x, z) {
+  const K = LM.kirk;
+  return Math.abs(x - K.x) < 110 && z < K.z + 80 && z > K.z - 100;
+}
 const tracks = [];
 const countryRoads = [
   [-772, 0, 856, 11],
@@ -131,6 +175,7 @@ export function onTrack(x, z) {
     const t = tracks[i];
     if (x >= t.minX && x <= t.maxX && z >= t.minZ && z <= t.maxZ) return true;
   }
+  if (onHighway(x, z, 0)) return true;
   return false;
 }
 
@@ -511,13 +556,16 @@ export function buildWorld(scene) {
       if (kind === "paper") labels.push(["The Atlanta Daily Ledger", c.x + 34, 30, c.z]);
     }
 
+  buildHighway(scene);
+  labels.push(["Highway", 258, 10, -680]);
+  labels.push(["Utah Valley", LM.kirk.x, 18, LM.kirk.z + 6]);
   addCountryTrees(r);
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
     if (Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30) continue;
     if (onDrive(x, z)) continue;
     if (Math.hypot(x - LM.mountain.x, z - LM.mountain.z) < 200) continue;
-    if (klanOpen(x, z) || congressClear(x, z)) continue;
+    if (klanOpen(x, z) || congressClear(x, z) || campusClear(x, z)) continue;
     if (onFarmland(x, z)) continue;
     treeSpots.push({ x, z });
   }
@@ -567,6 +615,7 @@ function onDrive(x, z, pad = 6) {
   for (const [cx, cz, w, d] of countryRoads) {
     if (Math.abs(x - cx) <= w / 2 + pad && Math.abs(z - cz) <= d / 2 + pad) return true;
   }
+  if (onHighway(x, z, pad) || campusClear(x, z)) return true;
   return false;
 }
 
@@ -589,7 +638,7 @@ function addCountryTrees(r) {
   for (let i = 0; i < 120; i++) {
     const a = (i / 120) * Math.PI * 2;
     const x = Math.cos(a) * edge, z = Math.sin(a) * edge;
-    if (onDrive(x, z) || klanOpen(x, z) || congressClear(x, z)) continue;
+    if (onDrive(x, z) || klanOpen(x, z) || congressClear(x, z) || campusClear(x, z)) continue;
     treeSpots.push({ x, z });
   }
   for (const [gx, gz] of [[-980, 420], [240, -980], [-620, -980], [1080, 460], [-1100, -280]]) plantStand(gx, gz, 28, 36, false, r);
@@ -1151,6 +1200,56 @@ function buildFarm(scene) {
   rail.position.set(x, 1, z - 18);
   scene.add(rail);
   addBox(x - 30, x + 29.5, z - 18.2, z - 17.8);
+}
+
+function buildHighway(scene) {
+  const K = LM.kirk;
+  const asphalt = new THREE.MeshLambertMaterial({ color: 0x4a5058 });
+  const paint = new THREE.MeshBasicMaterial({ color: 0xe6d36a });
+  const edge = new THREE.MeshBasicMaterial({ color: 0xd5d8de });
+  const slab = (x, z, w, d) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), asphalt);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.045, z);
+    scene.add(m);
+  };
+  const stripe = (x, z, w, d) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), paint);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.06, z);
+    scene.add(m);
+  };
+  slab(258, (-344 + -1000) / 2, 22, 656);
+  slab((258 + K.x) / 2, -1000, K.x - 258, 22);
+  slab(K.x, (-1000 + (K.z + 28)) / 2, 22, -1000 - (K.z + 28));
+  for (let z = -380; z > -1000; z -= 18) stripe(258, z, 0.28, 8);
+  for (let x = 280; x < K.x; x += 18) stripe(x, -1000, 8, 0.28);
+  for (let z = -1010; z > K.z + 28; z -= 18) stripe(K.x, z, 0.28, 8);
+  const shoulder = (x, z, w, d) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), edge);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.055, z);
+    scene.add(m);
+  };
+  shoulder(258 - 10.6, -672, 0.35, 640);
+  shoulder(258 + 10.6, -672, 0.35, 640);
+  shoulder((258 + K.x) / 2, -1010.6, K.x - 258, 0.35);
+  shoulder((258 + K.x) / 2, -989.4, K.x - 258, 0.35);
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x6d746c });
+  const wall = (x, z, w, d) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.3, d), wallMat);
+    m.position.set(x, 1.15, z);
+    scene.add(m);
+    bars.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
+  };
+  wall((-1460 + 246) / 2, -960, 1460 + 246, 1.4);
+  wall((270 + 1460) / 2, -960, 1460 - 270, 1.4);
+  const sign = labelSprite("Highway");
+  sign.position.set(270, 4.2, -420);
+  scene.add(sign);
+  const uni = labelSprite("Utah Valley");
+  uni.position.set(K.x + 16, 5, -980);
+  scene.add(uni);
 }
 
 function buildPhone(scene) {
@@ -1780,6 +1879,23 @@ export function minimapBase() {
   g.beginPath();
   g.ellipse(tx(LM.mountain.x), tx(LM.mountain.z), 180 * S, 144 * S, 0, 0, Math.PI * 2);
   g.fill();
+  const K = LM.kirk;
+  g.fillStyle = "#5c636c";
+  g.fillRect(tx(247), tx(-1000), 22 * S, 656 * S);
+  g.fillRect(tx(258), tx(-1011), (K.x - 258) * S, 22 * S);
+  g.fillRect(tx(K.x - 11), tx(K.z + 28), 22 * S, (-1000 - (K.z + 28)) * S);
+  g.fillStyle = "#3f6a34";
+  g.fillRect(tx(K.x - 85), tx(K.z - 80), 170 * S, 150 * S);
+  g.fillStyle = "#d9d4c8";
+  g.fillRect(tx(K.x - 8), tx(K.z - 14), 16 * S, 12 * S);
+  g.fillStyle = "#8d4e3a";
+  g.fillRect(tx(K.x + 20), tx(K.z - 54), 24 * S, 16 * S);
+  g.fillRect(tx(K.x - 43), tx(K.z + 3), 18 * S, 14 * S);
+  g.fillStyle = "#c5c8cc";
+  g.fillRect(tx(K.x - 4), tx(K.z - 3), 8 * S, 6 * S);
+  g.fillStyle = "#6d746c";
+  g.fillRect(tx(-1460), tx(-961), (246 + 1460) * S, 2 * S);
+  g.fillRect(tx(270), tx(-961), (1460 - 270) * S, 2 * S);
   return { canvas: c, scale: S };
 }
 
@@ -1828,6 +1944,19 @@ function buildRoadGraph() {
     prev = n;
   }
   link(prev, add(0, LM.farm.z));
+  let hop = id[7][0];
+  for (const z of [-520, -740, -960, -1000]) {
+    const n = add(258, z);
+    link(hop, n);
+    hop = n;
+  }
+  for (const x of [480, 720, 960, LM.kirk.x]) {
+    const n = add(x, -1000);
+    link(hop, n);
+    hop = n;
+  }
+  const spur = add(LM.kirk.x, LM.kirk.z + 30);
+  link(hop, spur);
 }
 
 function projectRoad(x, z) {

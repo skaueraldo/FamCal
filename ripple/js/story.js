@@ -565,15 +565,25 @@ export const nodes = {
   },
 
   kirk_intro: {
-    set: "uvu",
-    where: "Orem, Utah. September 10, 2025",
+    set: "street",
+    where: "The city",
     lines: [
-      ["jarvis", "Can you hear me? You are at Utah Valley University.", "wide"],
-      ["jarvis", "It is noon, September 10, 2025. The sky is clear. Charlie Kirk is under a white tent in the courtyard, taking questions."],
-      ["jarvis", "A man is on the roof of the Losee Center, across the quad. A shot is coming."],
-      ["jarvis", "Get to Kirk's side. Act like his bodyguard."],
-      ["perkins", "How do I get in?"],
-      ["jarvis", "Tell the staff you are his bodyguard. Or sneak past the barricade on the right."],
+      ["jarvis", "Can you hear me? You are in the city.", "wide"],
+      ["jarvis", "Charlie Kirk is at Utah Valley University. You have to drive there."],
+      ["jarvis", "Get in the green car. Take the highway south. It turns east. The university is at the end."],
+      ["jarvis", "A wall blocks the other ways. The highway is the gap."],
+      ["perkins", "What do I do when I get there?"],
+      ["jarvis", "Get out of the car. Get to his side. Act like his bodyguard."],
+    ],
+    choices: [{ then: "tokirk" }],
+  },
+
+  kirk_arrived: {
+    set: "uvu",
+    where: "Utah Valley University",
+    lines: [
+      ["jarvis", "You are here. It is noon. The sky is clear. Kirk is sitting under the white tent."],
+      ["jarvis", "A man is lying on the Losee Center roof. Tell the staff you are his bodyguard, or sneak past the barricade on the right."],
     ],
     choices: [{ then: "debate" }],
   },
@@ -644,8 +654,7 @@ export const nodes = {
     set: "debate",
     where: "Beside Kirk",
     lines: [
-      ["kirk", "Next question.", "wide"],
-      ["jarvis", "You are on his right. The man on the Losee roof is about to fire. Choose now."],
+      ["jarvis", "You are on his right. The man on the Losee roof is about to fire. Choose now.", "wide"],
     ],
     choices: [
       { label: "Save Kirk", do: (s) => s.set("kirkSaved"), go: "kirk_save" },
@@ -656,9 +665,11 @@ export const nodes = {
   kirk_save: {
     set: "debate",
     lines: [
-      ["~", "You dive and slam Kirk to the ground.", "dive"],
-      ["~", "On the Losee Center roof, a man fires.", "roof"],
-      ["~", "The shot hits the chair. Kirk is on the ground. He is alive.", "wide"],
+      ["kirk", "Counting or not counting gun violence", "wide"],
+      ["~", "You jump in and throw him to the ground.", "dive"],
+      ["~", "On the Losee Center roof, a man is lying down. He fires.", "roof"],
+      ["~", "The bullet crosses the quad.", "bullet"],
+      ["~", "It hits the chair. A dark hole is in the chair. Kirk is on the ground. He is alive.", "hole"],
       ["jarvis", "You saved Kirk."],
     ],
     choices: [{ finish: true }],
@@ -667,9 +678,11 @@ export const nodes = {
   kirk_die: {
     set: "debate",
     lines: [
+      ["kirk", "Counting or not counting gun violence", "wide"],
       ["~", "You stay on his right. You do not move.", "wide"],
-      ["~", "On the Losee Center roof, a man fires.", "roof"],
-      ["~", "Kirk is hit. He falls in the chair.", "hit"],
+      ["~", "On the Losee Center roof, a man is lying down. He fires.", "roof"],
+      ["~", "The bullet crosses the quad.", "bullet"],
+      ["~", "It goes through Kirk. He starts to bleed.", "hit"],
       ["jarvis", "You let Kirk die."],
     ],
     choices: [{ finish: true }],
