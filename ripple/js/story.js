@@ -94,7 +94,7 @@ export const nodes = {
     ],
     choices: [
       { label: "Accept KKK robe", say: "I will wear it.", do: (s) => s.set("hasRobe"), go: "k_robe" },
-      { label: "Decline the offer", say: "I do not want the robe.", go: "k_robe_no" },
+      { label: "Decline the offer", say: "I do not want the robe.", do: (s) => s.set("noRobe"), go: "k_robe_no" },
     ],
   },
 

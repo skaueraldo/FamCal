@@ -391,6 +391,22 @@ function addHair(head, style, color, hat) {
   }
 }
 
+function magaTex() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 40;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, 128, 40);
+  g.fillStyle = "#fff8e8";
+  g.font = "700 28px Georgia, serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("MAGA", 64, 22);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function addCap(head, color) {
   const felt = lam(color);
   const h = new THREE.Group();
@@ -399,7 +415,12 @@ function addCap(head, color) {
   crown.position.y = 0.04;
   const brim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.1), felt);
   brim.position.set(0, 0.018, 0.12);
-  h.add(crown, brim);
+  const letters = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.1, 0.032),
+    new THREE.MeshBasicMaterial({ map: magaTex(), transparent: true }),
+  );
+  letters.position.set(0, 0.052, 0.122);
+  h.add(crown, brim, letters);
   h.position.y = 0.2;
   head.add(h);
   return h;
@@ -902,14 +923,14 @@ export class Traffic {
     const s = Math.floor(t / side);
     const u = t - s * side;
     const dirs = [
-      { dx: -1, dz: 0, x: h - r, z: -h, cx: -(h - r), cz: -(h - r), a0: -Math.PI / 2 },
-      { dx: 0, dz: 1, x: -h, z: -(h - r), cx: -(h - r), cz: h - r, a0: Math.PI },
-      { dx: 1, dz: 0, x: -(h - r), z: h, cx: h - r, cz: h - r, a0: Math.PI / 2 },
-      { dx: 0, dz: -1, x: h, z: h - r, cx: h - r, cz: -(h - r), a0: 0 },
+      { dx: 1, dz: 0, x: -(h - r), z: -h, cx: h - r, cz: -(h - r), a0: -Math.PI / 2 },
+      { dx: 0, dz: 1, x: h, z: -(h - r), cx: h - r, cz: h - r, a0: 0 },
+      { dx: -1, dz: 0, x: h - r, z: h, cx: -(h - r), cz: h - r, a0: Math.PI / 2 },
+      { dx: 0, dz: -1, x: -h, z: h - r, cx: -(h - r), cz: -(h - r), a0: Math.PI },
     ];
     const d = dirs[s];
     if (u <= straight) return [d.x + d.dx * u, d.z + d.dz * u];
-    const ang = d.a0 - (u - straight) / r;
+    const ang = d.a0 + (u - straight) / r;
     return [d.cx + Math.cos(ang) * r, d.cz + Math.sin(ang) * r];
   }
   tangent() {
@@ -961,6 +982,12 @@ export class Brawler {
     this.hitCd = 0;
     this.cool = 0.35 + slot * 0.22;
     this.stagger = 0;
+    this.gun = !!extra?.gun;
+    if (this.gun) {
+      const pistol = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.32), new THREE.MeshLambertMaterial({ color: 0x14161a }));
+      pistol.position.set(0.22, 1.05, 0.28);
+      this.model.body.add(pistol);
+    }
     this.model.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     scene.add(this.model.root);
   }
@@ -1004,23 +1031,31 @@ export class Brawler {
       if (this.state === "hurt") m.body.rotation.x = 0.28;
       return;
     }
-    const pace = this.state === "hurt" ? 2.05 : 3.5;
+    const pace = this.gun ? 6.6 : this.state === "hurt" ? 2.05 : 3.5;
     const nd = d || 1;
     const side = (this.slot - 2) * 1.25;
     const rx = Math.cos(this.heading), rz = -Math.sin(this.heading);
-    const gx = player.x - (dx / nd) * 1.05 + rx * side;
-    const gz = player.z - (dz / nd) * 1.05 + rz * side;
+    const hold = this.gun ? 8 : 1.05;
+    const gx = player.x - (dx / nd) * hold + rx * side;
+    const gz = player.z - (dz / nd) * hold + rz * side;
     const gx0 = gx - this.pos.x, gz0 = gz - this.pos.z, gd = Math.hypot(gx0, gz0);
-    if (d > 1.35) {
+    if (d > (this.gun ? 9.2 : 1.35)) {
       this.pos.x += (gx0 / (gd || 1)) * pace * dt;
       this.pos.z += (gz0 / (gd || 1)) * pace * dt;
       resolveCircle(this.pos, 0.4);
       this.pos.y = groundHeight(this.pos.x, this.pos.z);
       m.root.position.copy(this.pos);
       m.animate(dt, pace);
+    } else if (this.gun && d < 5.2) {
+      this.pos.x -= (dx / nd) * pace * 0.45 * dt;
+      this.pos.z -= (dz / nd) * pace * 0.45 * dt;
+      resolveCircle(this.pos, 0.4);
+      this.pos.y = groundHeight(this.pos.x, this.pos.z);
+      m.root.position.copy(this.pos);
+      m.animate(dt, pace * 0.5);
     } else {
       m.animate(dt, 0);
-      if (this.cool <= 0) {
+      if (!this.gun && this.cool <= 0) {
         this.cool = 0.82 + Math.random() * 0.28;
         m.punchT = 0.25;
         onHitPlayer(this.boss ? 16 : 11);

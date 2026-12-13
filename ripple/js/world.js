@@ -39,8 +39,8 @@ export const LM = {
   radio: bc(6, 5, -37, 0),
   paper: bc(1, 5, 37, 0),
   phone: bc(4, 3, -36, -36),
-  diddy: bc(4, 3, -17, -17),
-  gun: bc(4, 3, 17, -17),
+  diddy: bc(4, 5, -17, -17),
+  gun: bc(6, 4, 17, -17),
   portal: bc(0, 7, 0, 0),
   rally: { x: 860, z: 0 },
   cross: { x: 905, z: 0 },
@@ -55,8 +55,8 @@ export const LM = {
   farmHouse: { x: 48, z: 985 },
   woods: { x: 110, z: 1040 },
   bridge: { x: 0, z: 420 },
-  gop: { x: 146, z: -70 },
-  gopTruck: { x: 150, z: -75 },
+  gop: bc(2, 3, 17, -17),
+  gopTruck: bc(2, 3, 21, -40),
   storm: { x: 620, z: 1180, floor: 3.6 },
   capitolHall: bc(2, 1),
   capitolFloor: 1.15,
@@ -220,6 +220,17 @@ function signTex(text, fg, bg) {
   return tex;
 }
 
+function fixedSign(scene, text, x, y, z, rotY, width) {
+  const boardW = width || Math.min(12, Math.max(3.4, text.length * 0.38));
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(boardW, 1.05),
+    new THREE.MeshLambertMaterial({ map: signTex(text, "#f6e7a8", "#1a120c"), side: THREE.DoubleSide }),
+  );
+  board.position.set(x, y, z);
+  board.rotation.y = rotY;
+  scene.add(board);
+}
+
 function addShopSign(scene, text, x, z, bw, bd, face, sign, y) {
   const boardW = Math.min(Math.max(text.length * 0.38, 3.4), face === "z" ? bw * 0.86 : bd * 0.86);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(boardW, 0.95), new THREE.MeshLambertMaterial({ map: signTex(text, "#f6e7a8", "#1a120c") }));
@@ -338,22 +349,6 @@ function facadeTextures(seed) {
         }
   });
   return { map, emissive };
-}
-
-function labelSprite(text, color = "#f3ead8") {
-  const tex = canvasTex(512, 96, (g, w, h) => {
-    g.font = "600 44px Georgia, serif";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.lineWidth = 8;
-    g.strokeStyle = "rgba(0,0,0,0.8)";
-    g.strokeText(text, w / 2, h / 2);
-    g.fillStyle = color;
-    g.fillText(text, w / 2, h / 2);
-  });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
-  s.scale.set(16, 3, 1);
-  return s;
 }
 
 const batches = new Map();
@@ -490,7 +485,6 @@ export function buildWorld(scene) {
   const tints = [0xc4a882, 0x9aafb0, 0xb7c4a1, 0xd4c4a8, 0xa67c62, 0xc17a62, 0x8e97a3, 0xa7b0b8];
   const facades = Array.from({ length: 6 }, (_, i) => facadeTextures(100 + i));
 
-  const labels = [];
   const lampSpots = [];
   const shopNames = ["Dixie Diner", "Peach Drug", "Rose's Hats", "City Grill", "Auburn Bakery", "Five Points Soda", "Lucky Hardware", "The Lunch Room", "Marietta Cafe", "Star Shoe Repair", "Whitehall Market", "Edgewood Grill"];
   let shopN = 0;
@@ -511,22 +505,21 @@ export function buildWorld(scene) {
       }
       if (kind === "capitol") {
         buildCapitol(scene, c);
-        labels.push(["Georgia State Capitol", c.x, 40, c.z + 20]);
         continue;
       }
 
       const lots = [[-17, -17], [17, -17], [-17, 17], [17, 17]];
       lots.forEach(([lx, lz], li) => {
         if (kind === "klavern" && lz > 0) return;
-        if (i === 5 && j === 3 && lx > 0 && lz < 0) {
+        if (i === 2 && j === 3 && lx > 0 && lz < 0) {
           buildGopStore(scene, c.x + lx, c.z + lz);
           return;
         }
-        if (i === 4 && j === 3 && lx < 0 && lz < 0) {
+        if (i === 4 && j === 5 && lx < 0 && lz < 0) {
           buildClub(scene, c.x + lx, c.z + lz);
           return;
         }
-        if (i === 4 && j === 3 && lx > 0 && lz < 0) {
+        if (i === 6 && j === 4 && lx > 0 && lz < 0) {
           buildGunShop(scene, c.x + lx, c.z + lz);
           return;
         }
@@ -591,7 +584,6 @@ export function buildWorld(scene) {
           awn.position.set(x + (face === "x" ? sign * (w / 2 + 0.45) : 0), style === "cafe" ? 3.3 : 3.6, z + (face === "z" ? sign * (d / 2 + 0.45) : 0));
           scene.add(awn);
           const title = (i === 3 && j === 3 && lx > 0 && lz > 0) ? "Pearl's Coffee Shop"
-            : (i === 4 && j === 3 && lx < 0 && lz < 0) ? "Diddy's Club"
             : shopNames[shopN++ % shopNames.length];
           addShopSign(scene, title, x, z, w, d, face, sign, style === "cafe" ? 4.25 : 4.7);
           if (style === "cafe") {
@@ -606,21 +598,19 @@ export function buildWorld(scene) {
           scene.add(tank);
         }
         if (kind === "barber" && lz < 0 && lx < 0) buildBarber(scene, x, z);
+        if (kind === "radio" && lx < 0 && lz < 0) {
+          fixedSign(scene, "Western Union", x - w / 2 - 0.16, Math.min(8, hgt - 1.2), z, -Math.PI / 2, 8);
+        }
+        if (kind === "paper" && lx > 0 && lz < 0) {
+          fixedSign(scene, "The Atlanta Daily Ledger", x + w / 2 + 0.16, Math.min(8, hgt - 1.2), z, Math.PI / 2, 11);
+        }
         if (kind === "radio" && li === 0) buildRadioTower(scene, x, z, hgt);
       });
 
-      if (kind === "barber") labels.push(["Dixie Barber Shop", c.x - 17, 12, c.z - 34]);
-      if (kind === "klavern") { buildKlavernLot(scene, c); labels.push(["Klavern No. 1", c.x, 16, c.z - 34]); }
-      if (kind === "radio") labels.push(["Western Union", c.x - 34, 18, c.z]);
-      if (kind === "paper") labels.push(["The Atlanta Daily Ledger", c.x + 34, 30, c.z]);
+      if (kind === "klavern") buildKlavernLot(scene, c);
     }
 
   buildHighway(scene);
-  labels.push(["Highway", 258, 10, -680]);
-  labels.push(["Utah Valley", LM.kirk.x, 18, LM.kirk.z + 6]);
-  labels.push(["Republican Store", LM.gop.x, 12, LM.gop.z]);
-  labels.push(["Diddy's Club", LM.diddy.x, 8, LM.diddy.z - 11]);
-  labels.push(["Gun Shop", LM.gun.x, 8, LM.gun.z - 11]);
   addCountryTrees(r);
   for (let k = 0; k < 900; k++) {
     const x = (r() - 0.5) * WORLD * 2, z = (r() - 0.5) * WORLD * 2;
@@ -641,16 +631,6 @@ export function buildWorld(scene) {
   buildFarm(scene);
   buildPhone(scene);
   buildCountryside(scene);
-
-  labels.push(["Stone Mountain", LM.mountain.x - 120, 70, LM.mountain.z]);
-  labels.push(["The camp", LM.cross.x, 14, LM.cross.z + 10]);
-  labels.push(["Congress", LM.congress.x, 28, LM.congress.z + 2]);
-  labels.push(["Reid farm", LM.farmHouse.x, 14, LM.farmHouse.z]);
-  for (const [t, x, y, z] of labels) {
-    const s = labelSprite(t);
-    s.position.set(x, y, z);
-    scene.add(s);
-  }
 
   flushBatches(scene);
 }
@@ -867,10 +847,39 @@ function clothTex(kind) {
   });
 }
 
+function flankRow(scene, x, z, hostW, d, wings) {
+  const wingW = 8;
+  wings.forEach((wing, i) => {
+    const side = i === 0 ? -1 : 1;
+    const cx = x + side * (hostW / 2 + wingW / 2);
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(wingW, wing.h, d),
+      new THREE.MeshLambertMaterial({ color: wing.color }),
+    );
+    body.position.set(cx, wing.h / 2, z);
+    scene.add(body);
+    addBox(cx - wingW / 2, cx + wingW / 2, z - d / 2, z + d / 2);
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(wingW, 0.28, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0xd8c7a4 }),
+    );
+    band.position.set(cx, Math.min(wing.h - 0.45, 3.45), z - d / 2 - 0.08);
+    scene.add(band);
+    addShopSign(scene, wing.name, cx, z, wingW, d, "z", -1, Math.min(wing.h - 0.7, 4.7));
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 2.25, 0.1),
+      new THREE.MeshLambertMaterial({ color: 0x241910 }),
+    );
+    door.position.set(cx + side * 1.5, 1.15, z - d / 2 - 0.06);
+    scene.add(door);
+  });
+}
+
 function buildClub(scene, x, z) {
+  const w = 16, d = 14, h = 5.6;
+  z -= 15 - d / 2;
   LM.diddy.x = x;
   LM.diddy.z = z;
-  const w = 16, d = 14, h = 5.6;
   const wallM = new THREE.MeshLambertMaterial({ color: 0x2c2638 });
   const dark = new THREE.MeshLambertMaterial({ color: 0x0c0b10 });
   const addWall = (ww, hh, dd, px, py, pz) => {
@@ -968,12 +977,17 @@ function buildClub(scene, x, z) {
     [-3.1, 3.7], [0.3, 3.9], [3.2, 3.6], [-0.2, 5.7],
   ].map(([dx, dz]) => ({ x: x + dx, z: z + dz, y: -3.55 }));
   scene.userData.bouncerSpot = { x: x + 2.5, z: z - 1.85, y: 0.2 };
+  flankRow(scene, x, z, w, d, [
+    { name: "Rex Radios", color: 0x5c4638, h: 8.6 },
+    { name: "Corner Diner", color: 0x3e4a55, h: 7.8 },
+  ]);
 }
 
 function buildGunShop(scene, x, z) {
+  const w = 12, d = 10, h = 4.6;
+  z -= 15 - d / 2;
   LM.gun.x = x;
   LM.gun.z = z;
-  const w = 12, d = 10, h = 4.6;
   const wallM = new THREE.MeshLambertMaterial({ color: 0x6a5a48 });
   const wood = new THREE.MeshLambertMaterial({ color: 0x8a623c });
   const addWall = (ww, hh, dd, px, py, pz) => {
@@ -1039,10 +1053,15 @@ function buildGunShop(scene, x, z) {
   scene.add(light);
   scene.userData.gunCounter = { x, z: z + 1.2 };
   scene.userData.gunClerkSpot = { x, z: z + 2.9, y: 0.2 };
+  flankRow(scene, x, z, w, d, [
+    { name: "Pawn Shop", color: 0x6e5844, h: 7.2 },
+    { name: "City Tailor", color: 0x4e463c, h: 6.6 },
+  ]);
 }
 
 function buildGopStore(scene, x, z) {
   const w = 18, d = 14, h = 6.2;
+  z -= 15 - d / 2;
   const red = new THREE.MeshLambertMaterial({ color: 0x9c1c1c });
   const white = new THREE.MeshLambertMaterial({ color: 0xf4f1ea });
   const wall = new THREE.MeshLambertMaterial({ color: 0xf7f4ee });
@@ -1143,7 +1162,13 @@ function buildGopStore(scene, x, z) {
   scene.add(light);
   LM.gop.x = x;
   LM.gop.z = z + 1.2;
+  LM.gopTruck.x = x + 4;
+  LM.gopTruck.z = z - d / 2 - 6;
   scene.userData.gopClerkSpot = { x, z: z + 2.9 };
+  flankRow(scene, x, z, w, d, [
+    { name: "News Stand", color: 0x5a4034, h: 7.8 },
+    { name: "Hat Box", color: 0x3c4a44, h: 6.8 },
+  ]);
 }
 
 function buildCapitol(scene, c) {
@@ -1168,6 +1193,7 @@ function buildCapitol(scene, c) {
     scene.add(col);
   }
   box(22, 1.2, 8, stone, c.x, 16.4, c.z + 17);
+  fixedSign(scene, "Georgia State Capitol", c.x, 12.4, c.z + 19.85, 0, 10);
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 10, 20), stone);
   drum.position.set(c.x, 23, c.z - 4);
   scene.add(drum);
@@ -1367,6 +1393,7 @@ function buildBarber(scene, x, z) {
   const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 0.05), wood);
   mullion.position.set(wx, wy, wz + 0.02);
   scene.add(glass, top, bot, left, right, mullion);
+  fixedSign(scene, "Dixie Barber Shop", x - 1.2, 4.4, z - 15.35, Math.PI, 8);
 }
 
 function buildRadioTower(scene, x, z, h) {
@@ -1423,6 +1450,7 @@ function buildKlavernLot(scene, c) {
     win.position.set(c.x + dx, 4.4, c.z - 1.82);
     scene.add(win);
   }
+  fixedSign(scene, "Klavern No. 1", c.x, 6.4, c.z - 1.6, 0, 8);
   const porch = new THREE.PointLight(0xffb060, 26, 18, 1.8);
   porch.position.set(c.x, 3.2, c.z + 1.5);
   scene.add(porch);
@@ -1510,6 +1538,7 @@ function buildKlanCamp(scene) {
   rail(gateX, 20.7, 2.4, 40);
   carBlocks.push({ minX: gateX - 1.6, maxX: gateX + 1.6, minZ: -2.2, maxZ: 2.2 });
 
+  fixedSign(scene, "The camp", cx - 24, 3.2, cz, -Math.PI / 2, 5.5);
   const pad = new THREE.Mesh(new THREE.CircleGeometry(27, 28), new THREE.MeshLambertMaterial({ color: 0x3a3428 }));
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(cx, 0.04, cz);
@@ -1655,6 +1684,7 @@ function buildCongress(scene) {
     hinges[side < 0 ? "left" : "right"] = hinge;
   }
   scene.userData.congressDoors = hinges;
+  fixedSign(scene, "Congress", c.x, 5.35, frontZ - 0.2, Math.PI, 6);
   const wallM = new THREE.MeshLambertMaterial({ color: 0xc8c2b4 });
   const iron = new THREE.MeshLambertMaterial({ color: 0x2a2c30 });
   const x0 = c.x - 70, x1 = c.x + 70, z0 = c.z - 88, z1 = c.z + 36;
@@ -1720,6 +1750,7 @@ function buildMountain(scene) {
   m.position.set(LM.mountain.x, 0, LM.mountain.z);
   scene.add(m);
   circles.push({ x: LM.mountain.x, z: LM.mountain.z, r: 180, rx: 178, rz: 142 });
+  fixedSign(scene, "Stone Mountain", LM.mountain.x - 96, 16, LM.mountain.z, -Math.PI / 2, 9);
 }
 
 function buildFarm(scene) {
@@ -1757,6 +1788,7 @@ function buildFarm(scene) {
   rail.position.set(x, 1, z - 18);
   scene.add(rail);
   addBox(x - 30, x + 29.5, z - 18.2, z - 17.8);
+  fixedSign(scene, "Reid farm", x, 4.15, z - 4.7, Math.PI, 6);
 }
 
 function buildHighway(scene) {
@@ -1801,12 +1833,9 @@ function buildHighway(scene) {
   };
   wall((-1460 + 246) / 2, -960, 1460 + 246, 1.4);
   wall((270 + 1460) / 2, -960, 1460 - 270, 1.4);
-  const sign = labelSprite("Highway");
-  sign.position.set(270, 4.2, -420);
-  scene.add(sign);
-  const uni = labelSprite("Utah Valley");
-  uni.position.set(K.x + 16, 5, -980);
-  scene.add(uni);
+  roadBoard(scene, "Highway", 270, -420, Math.PI / 2);
+  roadBoard(scene, "Highway", 258, -680, 0);
+  roadBoard(scene, "Utah Valley", K.x + 16, -980, Math.PI / 2);
 }
 
 function buildPhone(scene) {

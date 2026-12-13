@@ -50,7 +50,7 @@ buildWorld(scene);
 {
   const spot = scene.userData.gopClerkSpot;
   if (spot) {
-    const clerk = makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c });
+    const clerk = makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c });
     clerk.root.position.set(spot.x, 0, spot.z);
     clerk.root.rotation.y = Math.PI;
     scene.add(clerk.root);
@@ -319,7 +319,7 @@ dressPlayer();
 const cars = [];
 const traffic = [];
 const peds = [];
-const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, Math.PI / 2, "sedan");
+const myCar = new Car(scene, 0x2c3a2a, LM.spawnCar.x, LM.spawnCar.z, -Math.PI / 2, "sedan");
 cars.push(myCar);
 const cityType = () => { const n = rand(); return n < 0.58 ? "sedan" : n < 0.78 ? "pickup" : n < 0.92 ? "van" : "sedan"; };
 const SUPER_COLORS = [0xc8102e, 0xf4f4f4, 0xe2b00a, 0x14171c, 0x1d4e89, 0xc5ccd4];
@@ -335,20 +335,20 @@ for (let k = 0; k < 32; k++) {
   const side = rand() < 0.5 ? 1 : -1;
   const color = CAR_COLORS[(k + 3) % CAR_COLORS.length];
   if (rand() < 0.5) {
-    const heading = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const heading = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     cars.push(new Car(scene, color, b.x + (rand() - 0.5) * 36, b.z + side * 36.1, heading, cityType()));
   } else {
-    const heading = side > 0 ? Math.PI : 0;
+    const heading = side > 0 ? 0 : Math.PI;
     cars.push(new Car(scene, color, b.x + side * 36.1, b.z + (rand() - 0.5) * 36, heading, cityType()));
   }
 }
 const superSpots = [
   [HALF - 30, -HALF + 18, Math.PI / 2, 0xc8102e],
   [-HALF + 24, HALF - 40, 0, 0xf4f4f4],
-  [roadCenter(2) + 6.6, roadCenter(4) + 18, 0, 0xe2b00a],
-  [roadCenter(6) - 6.6, roadCenter(3) - 16, Math.PI, 0x14171c],
-  [roadCenter(5) + 6.6, roadCenter(7) - 14, 0, 0x1d4e89],
-  [roadCenter(1) - 6.6, roadCenter(2) + 20, Math.PI, 0xc5ccd4],
+  [roadCenter(2) + 6.6, roadCenter(4) + 18, Math.PI, 0xe2b00a],
+  [roadCenter(6) - 6.6, roadCenter(3) - 16, 0, 0x14171c],
+  [roadCenter(5) + 6.6, roadCenter(7) - 14, Math.PI, 0x1d4e89],
+  [roadCenter(1) - 6.6, roadCenter(2) + 20, 0, 0xc5ccd4],
 ];
 for (const [x, z, heading, color] of superSpots) cars.push(new Car(scene, color, x, z, heading, "supercar"));
 cars.push(new Car(scene, 0x3e6a34, 16, HALF + 90, 0, "tractor"));
@@ -548,7 +548,124 @@ function makeMarker(pos, radius, color = 0xe2b65c) {
 
 // ---------- stages ----------
 let stage = null;
+const KLAN_IDS = new Set(["recruit", "mountain", "meeting", "ledger", "warn", "police", "ride", "fight", "escape", "leaks"]);
+let klanWanted = false;
+let klanHunters = [];
+let klanLookouts = [];
+let klanReinforce = 0;
+function clearKlanHunt() {
+  klanHunters.forEach((f) => scene.remove(f.model.root));
+  klanHunters = [];
+  klanLookouts = [];
+  klanWanted = false;
+  klanReinforce = 0;
+  ui.setWanted(0);
+}
+function klanBody() {
+  return player.car ? player.car.pos : player.pos;
+}
+function spawnKlansman(x, z) {
+  const spot = new THREE.Vector3(x, 0, z);
+  resolveCircle(spot, 0.45);
+  const foe = new Brawler(scene, spot.x, spot.z, Math.random() < 0.22 ? 0x8a1f18 : 0xe9e4d8, klanHunters.length % 5, { gun: true, hp: 90 });
+  klanHunters.push(foe);
+}
+function startKlanHunt() {
+  if (klanWanted) return;
+  klanWanted = true;
+  ui.bark("Klansman", "He's black!");
+  ui.setWanted(5);
+  ui.toast("Wanted. You cannot continue this mission.");
+  ui.setObjective(["They saw your face.", "Your wanted level is too high. You cannot continue this mission.", "They will chase you and shoot."]);
+  const here = klanBody();
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const dist = 14 + (i % 4) * 3.2;
+    spawnKlansman(here.x + Math.sin(a) * dist, here.z + Math.cos(a) * dist);
+  }
+}
+function lookoutSees(pos, heading) {
+  const here = klanBody();
+  const dx = here.x - pos.x, dz = here.z - pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 22) return false;
+  if (d < 16) return true;
+  if (Math.abs(wrapAngle(Math.atan2(dx, dz) - heading)) > 1.05) return false;
+  return !shotBlocked(pos.x, pos.z, here.x, here.z);
+}
+function hunterShoot(foe) {
+  if (foe.cool > 0 || foe.down) return;
+  const here = klanBody();
+  const dx = here.x - foe.pos.x, dz = here.z - foe.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 26 || d < 2.2) return;
+  if (shotBlocked(foe.pos.x, foe.pos.z, here.x, here.z)) return;
+  foe.cool = 0.85 + Math.random() * 0.4;
+  foe.model.punchT = 0.12;
+  audio.sfx("shot");
+  const origin = foe.pos.clone().setY(foe.pos.y + 1.2);
+  const end = new THREE.Vector3(here.x, here.y + 1.1, here.z);
+  const geo = new THREE.BufferGeometry().setFromPoints([origin, end]);
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffe7a0 }));
+  line.userData.life = 0.07;
+  scene.add(line);
+  shots.push(line);
+  player.health = Math.max(0, player.health - 12);
+  ui.setHealth(player.health);
+  camShake = 0.2;
+}
+function updateKlanHunt(dt) {
+  if (!stage || !KLAN_IDS.has(stage.id) || !blackSkin() || S.has("hasRobe") || wearRobe || !S.has("noRobe")) return;
+  if (!klanWanted) {
+    for (const m of klanLookouts) {
+      if (lookoutSees(m.root.position, m.root.rotation.y)) {
+        startKlanHunt();
+        break;
+      }
+    }
+  }
+  if (!klanWanted) return;
+  const here = klanBody();
+  for (const foe of klanHunters) {
+    if (foe.down) continue;
+    foe.update(dt, here, () => {});
+    hunterShoot(foe);
+  }
+  for (let a = 0; a < klanHunters.length; a++) {
+    const A = klanHunters[a];
+    if (A.down) continue;
+    for (let b = a + 1; b < klanHunters.length; b++) {
+      const B = klanHunters[b];
+      if (B.down) continue;
+      const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z;
+      const dist = Math.hypot(dx, dz) || 0.001;
+      if (dist < 1.2) {
+        const push = (1.2 - dist) / 2;
+        A.pos.x -= (dx / dist) * push;
+        A.pos.z -= (dz / dist) * push;
+        B.pos.x += (dx / dist) * push;
+        B.pos.z += (dz / dist) * push;
+      }
+    }
+  }
+  klanReinforce -= dt;
+  const alive = klanHunters.filter((f) => !f.down);
+  const near = alive.filter((f) => Math.hypot(f.pos.x - here.x, f.pos.z - here.z) < 48).length;
+  if (klanReinforce <= 0 && near < 8 && alive.length < 18) {
+    klanReinforce = 2.6;
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 18 + Math.random() * 8;
+    spawnKlansman(here.x + Math.sin(ang) * dist, here.z + Math.cos(ang) * dist);
+    spawnKlansman(here.x - Math.sin(ang) * (dist + 3), here.z - Math.cos(ang) * dist);
+  }
+  if (player.health <= 0) {
+    player.health = 40;
+    ui.setHealth(40);
+    ui.toast("They keep shooting. You are still wanted.");
+  }
+}
 function setStage(id) {
+  if (!(klanWanted && KLAN_IDS.has(id))) clearKlanHunt();
   if (stage) {
     stage.markers.forEach((m) => scene.remove(m.mesh));
     stage.cleanup?.();
@@ -766,15 +883,34 @@ function buildCampus() {
         g.fillText(name, 256, 48);
         const map = new THREE.CanvasTexture(c);
         map.colorSpace = THREE.SRGBColorSpace;
-        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
-        label.position.set(K.x + dx, h * 0.62, K.z + dz + d / 2 + 0.8);
-        label.scale.set(name.length > 12 ? 12 : 9, 1.8, 1);
+        const boardW = Math.min(11, Math.max(4.4, name.length * 0.42));
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(boardW, 1.05), new THREE.MeshLambertMaterial({ map, transparent: true }));
+        label.position.set(K.x + dx, Math.min(h - 0.9, 4.6), K.z + dz + d / 2 + 0.18);
         yard.add(label);
       }
       return mesh;
     };
     const L = UVU.losee;
     block(L.dx, L.dz, L.w, L.d, L.h, brick, "Losee Center");
+    {
+      const c = document.createElement("canvas");
+      c.width = 512;
+      c.height = 96;
+      const g = c.getContext("2d");
+      g.font = "600 42px Georgia, serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.lineWidth = 8;
+      g.strokeStyle = "rgba(0,0,0,0.75)";
+      g.strokeText("Utah Valley", 256, 48);
+      g.fillStyle = "#f4efe4";
+      g.fillText("Utah Valley", 256, 48);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.15), new THREE.MeshLambertMaterial({ map, transparent: true }));
+      board.position.set(K.x + L.dx, L.h - 1.4, K.z + L.dz + L.d / 2 + 0.22);
+      yard.add(board);
+    }
     const lip = new THREE.Mesh(new THREE.BoxGeometry(L.w + 0.6, 0.45, L.d + 0.6), new THREE.MeshLambertMaterial({ color: 0x6e3b2e }));
     lip.position.set(K.x + L.dx, L.h + 0.15, K.z + L.dz);
     yard.add(lip);
@@ -963,6 +1099,7 @@ const stages = {
       scene.add(m.root);
       crowd.push(m);
     }
+    klanLookouts = crowd;
     return {
       title: "Stone Mountain",
       objective: ["Drive east on the *county road*.", "Park at the end and get out.", "Walk the short path through the trees to the fire."],
@@ -982,7 +1119,11 @@ const stages = {
         },
       }],
       update: () => crowd.forEach((m, i) => { m.body.rotation.z = Math.sin(gameTime * 2.5 + i) * 0.03; }),
-      cleanup: () => { crowd.forEach((m) => scene.remove(m.root)); removeFire(fire); },
+      cleanup: () => {
+        if (klanLookouts === crowd) klanLookouts = [];
+        crowd.forEach((m) => scene.remove(m.root));
+        removeFire(fire);
+      },
     };
   },
 
@@ -2062,7 +2203,7 @@ function nearClubDoor(pos) {
 }
 function offerClub() {
   if (player.car || clubPaid || !nearClubDoor(player.pos)) return false;
-  ui.prompt(`Cover is $${COVER}. Press E`);
+  ui.prompt(`Cover is $${COVER}. You have $${cash}. Press E`);
   if (!pressed.has("KeyE")) return true;
   if (cash < COVER) {
     ui.toast(`You need $${COVER}.`);
@@ -2086,11 +2227,11 @@ function offerGuns() {
   if (Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) > 2.3) return false;
   const idx = nextGun();
   if (idx < 0) {
-    ui.prompt("You already have the guns.");
+    ui.prompt(`You already have the guns. You have $${cash}.`);
     return true;
   }
   const w = WEAPONS[idx];
-  ui.prompt(`${w.name} $${w.price}. Press E`);
+  ui.prompt(`${w.name} $${w.price}. You have $${cash}. Press E`);
   if (!pressed.has("KeyE")) return true;
   if (cash < w.price) {
     ui.toast(`You need $${w.price}.`);
@@ -2120,6 +2261,35 @@ function offerRob() {
   addCash(take);
   ui.toast(`You took $${take}.`);
   audio.sfx("item");
+  return true;
+}
+function inGunShop(pos) {
+  const g = LM.gun;
+  return Math.abs(pos.x - g.x) < 6.2 && Math.abs(pos.z - g.z) < 5.6;
+}
+function inClub(pos) {
+  const c = LM.diddy;
+  return Math.abs(pos.x - c.x) < 8.3 && Math.abs(pos.z - c.z) < 7.4;
+}
+function spendingHere(pos) {
+  return inGunShop(pos) || inClub(pos) || nearClubDoor(pos);
+}
+function nearestBody(reach) {
+  let best = null;
+  let bestD = reach;
+  const take = (actor) => {
+    if (!actor || actor.state === "dead" || !actor.pos) return;
+    const d = Math.hypot(actor.pos.x - player.pos.x, actor.pos.z - player.pos.z);
+    if (d < bestD) { bestD = d; best = actor; }
+  };
+  for (const foe of stage?.foes || []) take(foe);
+  for (const p of peds) take(p);
+  return best;
+}
+function aimAssist(reach) {
+  const actor = nearestBody(reach);
+  if (!actor) return false;
+  player.heading = Math.atan2(actor.pos.x - player.pos.x, actor.pos.z - player.pos.z);
   return true;
 }
 function clubVolume(pos) {
@@ -2179,11 +2349,13 @@ function updatePlayer(dt) {
     }
     for (const p of peds) runOver(p, car);
     for (const foe of stage?.foes || []) runOver(foe, car);
+    for (const foe of klanHunters) runOver(foe, car);
     if (pressed.has("KeyE") && Math.abs(car.speed) < 6 && stage?.id !== "ride") exitCar();
     if (pressed.has("KeyH")) audio.sfx("horn");
     audio.engine(car.speed / car.topSpeed);
     ui.speed(car.speed);
     ui.prompt(null);
+    ui.showPurse(false);
     return;
   }
   ui.speed(null);
@@ -2213,6 +2385,7 @@ function updatePlayer(dt) {
   const wantKick = pressed.has("KeyG") || pressed.has("Kick");
   const wantPunch = pressed.has("KeyF") || pressed.has("Punch");
   if (wantKick && player.punchCool <= 0 && !player.car) {
+    aimAssist(2.6);
     player.model.kickDur = 0.48;
     player.model.kickT = 0.48;
     player.punchCool = 0.5;
@@ -2222,9 +2395,9 @@ function updatePlayer(dt) {
       if (!actor || actor.state === "dead") return;
       const down = actor.state === "out" || (actor.fallen || 0) > 0.4;
       const dx = actor.pos.x - player.pos.x, dz = actor.pos.z - player.pos.z, d = Math.hypot(dx, dz);
-      const reach = down ? 2.4 : 2.05;
+      const reach = down ? 2.6 : 2.45;
       const facing = (dx * f.x + dz * f.z) / (d || 1);
-      if (d < reach && (facing > (down ? -0.2 : 0.15) || (down && d < 1.25))) {
+      if (d < reach && facing > 0.2) {
         const res = actor.hurt(down ? WEAPONS[weapon].kick + 6 : WEAPONS[weapon].kick, f.x, f.z);
         if (res === "dead") noteKill();
         hit = true;
@@ -2240,8 +2413,10 @@ function updatePlayer(dt) {
       camShake = 0.16;
     }
   } else if (wantPunch && player.punchCool <= 0 && !player.car && WEAPONS[weapon].gun) {
+    aimAssist(3.2);
     fireGun();
   } else if (wantPunch && player.punchCool <= 0 && !player.car) {
+    aimAssist(WEAPONS[weapon].reach);
     const step = Math.min(combo, 2);
     const style = PUNCH_STYLES[step];
     player.model.punchStyle = style;
@@ -2277,6 +2452,7 @@ function updatePlayer(dt) {
   player.model.root.position.copy(player.pos);
   player.model.root.rotation.y = player.heading;
   player.model.animate(dt, speed);
+  ui.showPurse(spendingHere(player.pos));
 
   const near = stage?.id === "ledger" || stage?.id === "fight" ? null : nearestCar(3.4);
   if (near) {
@@ -2296,6 +2472,11 @@ function updateMarkers() {
     const r = inCar ? m.r + 3 : m.r;
     m.mesh.children[0].material.opacity = Math.min(0.22, Math.max(0.03, (Math.sqrt(d2) - m.r) / 60));
     const inside = d2 < r * r;
+    if (klanWanted && inside && m.onEnter) {
+      if (!m.inside) ui.toast("Wanted. You cannot continue this mission.");
+      m.inside = true;
+      continue;
+    }
     if (inside && !m.inside && m.onEnter && (!inCar || m.fast || Math.abs(player.car.speed) < 8)) {
       m.inside = true;
       const res = m.onEnter();
@@ -2650,6 +2831,7 @@ function tick(dt) {
   if (!paused) {
     updatePlayer(dt);
     stage?.update?.(dt);
+    updateKlanHunt(dt);
     if (!paused) updateMarkers();
     if (pressed.has("Tab")) showEvidence();
   }
@@ -2732,7 +2914,7 @@ function missionScreen() {
       h("h2", {}, "Get into the KKK"),
       h("p", { class: "brief" }, "Your job is to get into the KKK. Do not make them suspicious. Save the people they want to burn. You are John Perkins. You sell insurance. People do not look at you twice."),
       h("div", { class: "note" }, "This story has racist violence in it. A cross is burned. You can stop them before the fire, or watch. Then you may have to drive away. No slurs. Some of it is real. Some people are made up."),
-      blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "This mission is harder if you picked black skin.") : null,
+      blackSkin() ? h("div", { class: "note hard", id: "hard-note" }, "This mission is harder if you picked black skin. If you turn down the robe, the first one who sees your face will know.") : null,
       ui.controlsList(),
       h("button", { class: "btn primary", id: "start", onclick: begin }, "Begin")));
 }
@@ -2751,6 +2933,7 @@ function voteScreen() {
 
 function begin() {
   S.reset();
+  clearKlanHunt();
   clearStormTruck();
   setCap(false);
   started = true;
@@ -2801,7 +2984,7 @@ function beginKirk() {
   setRobe(false);
   if (player.car) exitCar(true);
   myCar.pos.set(LM.spawnCar.x, 0, LM.spawnCar.z);
-  myCar.heading = Math.PI / 2;
+  myCar.heading = -Math.PI / 2;
   myCar.speed = 0;
   myCar.sync(0);
   teleport(LM.spawn.x, LM.spawn.z, Math.PI);
@@ -2841,7 +3024,7 @@ function beginStorm() {
   stormTruck.kind = "parked";
   cars.push(stormTruck);
   myCar.pos.set(LM.spawnCar.x, 0, LM.spawnCar.z);
-  myCar.heading = Math.PI / 2;
+  myCar.heading = -Math.PI / 2;
   myCar.speed = 0;
   myCar.sync(0);
   teleport(LM.spawn.x, LM.spawn.z, Math.PI);
@@ -3055,6 +3238,10 @@ window.__ripple = {
   get clubPaid() { return clubPaid; },
   set started(v) { started = v; },
   owned: () => [...owned],
+  setLook: (patch) => { Object.assign(LOOK, patch); dressPlayer(); },
+  get wanted() { return klanWanted; },
+  get hunters() { return klanHunters.filter((f) => !f.down).length; },
+  get bark() { return document.querySelector("#bark .line")?.textContent || ""; },
 };
 
 Object.assign(window.__ripple, {
