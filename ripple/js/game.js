@@ -2901,7 +2901,10 @@ function startScreen() {
             h("span", { class: "m-place" }, "Orem, Utah. 2025")),
           h("button", { class: "mission-row", id: "open-storm", onclick: stormScreen },
             h("span", { class: "m-name" }, "Storm the capitol"),
-            h("span", { class: "m-place" }, "The city")))
+            h("span", { class: "m-place" }, "The city")),
+          h("a", { class: "mission-row", id: "open-demo", href: "demo.html" },
+            h("span", { class: "m-name" }, "Realistic corner"),
+            h("span", { class: "m-place" }, "A short walk")))
     ));
   if (menuTab === "look") mountPortrait();
 }

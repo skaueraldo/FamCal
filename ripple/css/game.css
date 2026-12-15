@@ -145,6 +145,7 @@ body.in-cinema #hud, body.in-cinema #toasts, body.in-cinema #pops, body.in-cinem
 .mission-row .m-name { font-family: var(--serif); font-size: 22px; }
 .mission-row .m-place { font-family: var(--type); font-size: 13px; color: var(--dim); }
 .mission-row:hover .m-name { color: var(--warm); }
+a.mission-row { text-decoration: none; }
 .brief { color: var(--ink); font-size: 17px; line-height: 1.55; max-width: 540px; margin: 4px 0 18px; }
 .btn.back { display: block; font-size: 26px; line-height: 1; color: var(--ink); margin: 0 0 8px; padding: 0; border: 0; }
 .return-corner { position: fixed; top: 18px; right: 22px; z-index: 60; margin: 0; padding: 4px 0; font-size: 16px; }
