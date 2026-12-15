@@ -3227,7 +3227,7 @@ function freeRoam() {
 }
 
 window.__ripple = {
-  LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, peds, openDialogue, finish, enterCar, myCar, cinema, scene, renderer,
+  LM, S, player, setStage: (id) => setStage(id), teleport, get stage() { return stage; }, cars, peds, openDialogue, finish, enterCar, myCar, cinema, scene, camera, renderer,
   pause: () => pause(),
   get voice() { return audio.lastSpoken; },
   get missionKills() { return missionKills; },
