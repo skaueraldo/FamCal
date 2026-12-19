@@ -83,7 +83,7 @@ buildWorld(scene);
   }
   const clerkSpot = scene.userData.gunClerkSpot;
   if (clerkSpot) {
-    const clerk = makeHuman({ coat: 0x3c2e22, pants: 0x242018, skin: 0xc89f7d, hat: true, hatColor: 0x2a2118, hair: 0x4a3420 });
+    const clerk = makeHuman({ coat: 0x3c2e22, pants: 0x242018, skin: 0xc89f7d, hat: false, hair: 0x4a3420, outfit: "jacket" });
     clerk.root.position.set(clerkSpot.x, clerkSpot.y, clerkSpot.z);
     clerk.root.rotation.y = Math.PI;
     scene.add(clerk.root);
@@ -145,7 +145,7 @@ ui.setCover(S.cover);
 
 // ---------- player ----------
 const player = {
-  model: makeHuman({ coat: 0x4f4334, pants: 0x2c2a26, hat: true, hatColor: 0x3a2e22, skin: 0xe6c0a0 }),
+  model: makeHuman({ coat: 0x4f4334, pants: 0x2c2a26, hat: false, hair: 0x4a3420, hairStyle: "short", skin: 0xe6c0a0, outfit: "jacket" }),
   pos: new THREE.Vector3(LM.spawn.x, 0, LM.spawn.z),
   heading: Math.PI,
   jump: 0,
@@ -237,7 +237,7 @@ function playerLook() {
   LOOK.skin = skin.id;
   LOOK.hairColor = hair.id;
   return {
-    coat: 0x4f4334, pants: 0x2c2a26, hat: LOOK.hair === "short", hatColor: 0x3a2e22,
+    coat: 0x4f4334, pants: 0x2c2a26, hat: false, outfit: "jacket", hatColor: 0x3a2e22,
     skin: skin.color, hair: hair.color, build: LOOK.build, hairStyle: LOOK.hair,
   };
 }
@@ -999,7 +999,7 @@ function spawnStormCrowd() {
     m.wp = 0;
     scene.add(m.root);
   };
-  stormRandy = makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge" });
+  stormRandy = makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge", outfit: "coat" });
   stormRandy.ox = 0;
   stormRandy.route = stormRoute(0, "stairs");
   place(stormRandy, c.x, c.z + 34, Math.PI);
@@ -1012,6 +1012,7 @@ function spawnStormCrowd() {
       skin: i % 4 === 0 ? 0xc9966e : 0xe6c0a0,
       hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x3a2a1a, hairStyle: "short",
       build: i % 6 === 0 ? "broad" : "average", shirt: 0xf4f1ea,
+      outfit: i % 3 === 0 ? "coat" : "jacket",
     });
     m.ox = (i % 8) - 3.5;
     m.route = stormRoute(used[kinds[i]]++, kinds[i]);

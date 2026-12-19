@@ -8,7 +8,7 @@ const HEAD = 1.68;
 const LOOKS = {
   perkins: () => null,
   barnett: () => makeHuman({ coat: 0x5a4a38, pants: 0x3a3228, skin: 0xe2b896, hatColor: 0x6a5a40, hair: 0x3a2a1a, tieColor: 0x7a2a20 }),
-  earl: () => makeHuman({ coat: 0x2a2620, pants: 0x24221e, skin: 0xd8a888, hat: true, hatColor: 0x1a1a1a, hair: 0x5a4a38 }),
+  earl: () => makeHuman({ coat: 0x2a2620, pants: 0x24221e, skin: 0xd8a888, hat: false, hair: 0x5a4a38, outfit: "jacket" }),
   secretary: () => makeHuman({ coat: 0x3a3a40, skin: 0xe6c0a0, hat: false, hair: 0x8a7a68, tieColor: 0x24304a }),
   reid: () => makeHuman({ coat: 0x4a4a3a, pants: 0x3a3a30, skin: 0x5c3a24, hat: false, hair: 0x0c0a08, shirt: 0xcfc8b4, tieColor: 0x4a4a3a }),
   mae: () => makeHuman({ coat: 0x5a6a7a, skin: 0x6e4a30, hat: false, skirt: true, hair: 0x0c0a08 }),
@@ -17,7 +17,7 @@ const LOOKS = {
   duke: () => makeHuman({ coat: 0x24252a, pants: 0x24252a, skin: 0xe2b896, hat: false, hair: 0x6a5a48, tieColor: 0x2a2a3a }),
   kirk: () => makeHuman({ coat: 0xf7f7f5, pants: 0x2f5278, skin: 0xf0c8a2, hat: false, hair: 0x6b4424, hairStyle: "parted", shirt: 0xf7f7f5, build: "average", tee: true }),
   shop: () => makeHuman({ coat: 0x1c3a6e, pants: 0x24262c, skin: 0xe6c0a0, hat: false, hair: 0x4a3420, shirt: 0xf4f1ea, tieColor: 0x9c1c1c }),
-  randy: () => makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge" }),
+  randy: () => makeHuman({ coat: 0x9c1c1c, pants: 0xc2a36b, skin: 0xe6c0a0, hat: true, cap: true, hatColor: 0xc41e3a, hair: 0x4a3420, hairStyle: "short", shirt: 0xf7f7f5, build: "huge", outfit: "coat" }),
   biden: () => makeHuman({ coat: 0x1a2744, pants: 0x1c2430, skin: 0xe6c0a0, hat: false, hair: 0xc8c8c8, hairStyle: "short", shirt: 0xf4f1ea, tieColor: 0x9c1c1c, build: "average" }),
   nighthawk: () => makeRobed(0x8a1f18),
   cyclops: () => makeRobed(0x2f4a2a),
@@ -747,7 +747,7 @@ export function buildSet(name, ctx) {
     case "steps": {
       const d = LM.congressDoor;
       perk(d.x, d.z - 2.2, 0);
-      add("guard", makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: true, hatColor: 0x141414 }), d.x + 1.4, d.z + 0.4, Math.PI);
+      add("guard", makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: false, hair: 0x2a2420, outfit: "jacket" }), d.x + 1.4, d.z + 0.4, Math.PI);
       autoCams([["guard", "perkins", 1], ["perkins", "guard", -1]]);
       cams.wide = shot([d.x - 4, 2.4, d.z - 6], [d.x, 1.6, d.z], [d.x - 3, 2.1, d.z - 4], 42);
       break;
@@ -1153,6 +1153,7 @@ export function buildSet(name, ctx) {
           hat: true,
           cap: true,
           hatColor: 0xc41e3a,
+          outfit: i % 3 === 0 ? "coat" : "jacket",
           hair: 0x3a2a1a,
           hairStyle: "short",
           build: i % 6 === 0 ? "broad" : "average",

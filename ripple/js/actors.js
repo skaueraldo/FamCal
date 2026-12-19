@@ -14,8 +14,11 @@ export const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const lerpAngle = (a, b, t) => a + wrapAngle(b - a) * Math.min(1, t);
 
 const SKINS = [0xe6c0a0, 0xc89f7d, 0x8d5f3e, 0x5c3a24, 0xd9b08c, 0x6e4a30];
-const COATS = [0x3a3a40, 0x4a3a2c, 0x2c3a4a, 0x5a4a3a, 0x6b5a48, 0x2a2f2a, 0x7a6a58, 0x3d2b2b];
+const COATS = [0x3a3a40, 0x4a3a2c, 0x2c3a4a, 0x5a4a3a, 0x6b5a48, 0x2a2f2a, 0x7a6a58, 0x3d2b2b, 0x6a3030, 0x1c3a6e];
 const DRESSES = [0x6a2c3a, 0x2c4a6a, 0x7a6a3a, 0x3a5a4a, 0x8a5a4a];
+const PANTS = [0x24252a, 0x3a3228, 0x1c2430, 0x4a3a2a, 0x2f5278, 0x5a4030, 0xc2a36b, 0x1a1c22];
+const SHIRTS = [0xf4f1ea, 0xe7e1d6, 0xcfc8b4, 0x8a3030, 0x2c4a6a, 0x3a5a4a];
+const OUTFITS = ["coat", "jacket", "shirt", "sweater"];
 
 const SHAPE = {
   slim: { hip: 0.070, waist: 0.050, chest: 0.082, shoulder: 0.094, belly: 0, depth: 0.50, limb: 0.50 },
@@ -35,7 +38,7 @@ const eyeWhite = new THREE.MeshPhongMaterial({ color: 0xf4f1ea, shininess: 20, s
 const irisMat = new THREE.MeshPhongMaterial({ color: 0x3a2a1c, shininess: 30, specular: new THREE.Color(0x222222) });
 
 export function makeHuman(opts = {}) {
-  const { coat = 0x3a3a40, pants = 0x24252a, skin = 0xc89f7d, hat = true, hatColor = 0x2a2a2a, skirt = false } = opts;
+  const { coat = 0x3a3a40, pants = 0x24252a, skin = 0xc89f7d, hat = false, hatColor = 0x2a2a2a, skirt = false } = opts;
   const robed = !!opts.robe;
   const { tieColor = skirt ? coat : 0x5a2a24, hair = 0x2a1f16, hairStyle } = opts;
   const base = SHAPE[opts.build] || SHAPE.average;
@@ -121,7 +124,9 @@ export function makeHuman(opts = {}) {
   neck.position.y = 1.49;
   body.add(neck);
 
-  const longCoat = !robed && !skirt && !opts.tee;
+  const outfit = skirt ? "dress" : (opts.outfit || (opts.tee ? "shirt" : "jacket"));
+  const longCoat = !robed && outfit === "coat";
+  const bareArms = !robed && outfit === "shirt";
   const torso = new THREE.Mesh(new THREE.LatheGeometry(longCoat ? [
     new THREE.Vector2(shape.hip * 1.15, 0.00),
     new THREE.Vector2(shape.hip * 1.08, 0.18),
@@ -155,16 +160,16 @@ export function makeHuman(opts = {}) {
     body.add(gut);
   }
 
-  if (!robed && !skirt && !opts.tee) {
+  if (!robed && outfit === "dress") {
+    const sk = new THREE.Mesh(new THREE.CylinderGeometry(shape.waist, 0.22, 0.72, 18), coatM);
+    sk.position.y = 0.68;
+    body.add(sk);
+  } else if (!robed && outfit === "jacket") {
     const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.01), lam(opts.shirt || 0xe7e1d6));
     collar.position.set(0, 1.46, 0.045);
     const tie = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.16, 0.008), lam(tieColor));
     tie.position.set(0, 1.35, 0.05);
     body.add(collar, tie);
-  } else if (!robed) {
-    const sk = new THREE.Mesh(new THREE.CylinderGeometry(shape.waist, 0.22, 0.72, 18), coatM);
-    sk.position.y = 0.68;
-    body.add(sk);
   }
 
   const armOf = (s) => {
@@ -172,13 +177,14 @@ export function makeHuman(opts = {}) {
     arm.position.set(s * (shape.shoulder * (longCoat ? 1.05 : 1.32) + Math.max(0, shape.limb - 1) * 0.16), longCoat ? 1.32 : 1.38, 0);
     arm.rotation.z = s * (longCoat ? 0.14 : 0.04);
     const sleeveR = Math.min(shape.limb, 1.55);
+    const sleeve = bareArms ? lam(opts.shirt || coat) : coatM;
     const upperArm = longCoat
       ? new THREE.Mesh(new THREE.CylinderGeometry(0.064 * sleeveR, 0.05 * sleeveR, 0.32, 8), coatM)
-      : new THREE.Mesh(new THREE.CapsuleGeometry(0.052 * shape.limb, 0.22, 4, 8), coatM);
+      : new THREE.Mesh(new THREE.CapsuleGeometry(0.052 * shape.limb, 0.22, 4, 8), sleeve);
     upperArm.position.y = longCoat ? -0.1 : -0.14;
     const fore = longCoat
-      ? new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sleeveR, 0.04 * sleeveR, 0.3, 8), opts.tee ? skinM : coatM)
-      : new THREE.Mesh(new THREE.CapsuleGeometry(0.044 * shape.limb, 0.18, 4, 8), opts.tee ? skinM : coatM);
+      ? new THREE.Mesh(new THREE.CylinderGeometry(0.05 * sleeveR, 0.04 * sleeveR, 0.3, 8), coatM)
+      : new THREE.Mesh(new THREE.CapsuleGeometry(0.044 * shape.limb, 0.18, 4, 8), bareArms ? skinM : coatM);
     fore.position.y = longCoat ? -0.34 : -0.40;
     const hand = new THREE.Group();
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), handM);
@@ -296,17 +302,20 @@ export function makeHuman(opts = {}) {
 }
 
 export function randomCivilian(r = Math.random) {
-  const skirt = r() < 0.4;
-  const styles = ["short", "parted", "long"];
+  const skirt = r() < 0.35;
+  const styles = ["short", "parted", "long", "rolls"];
   return makeHuman({
     coat: skirt ? DRESSES[Math.floor(r() * DRESSES.length)] : COATS[Math.floor(r() * COATS.length)],
+    pants: PANTS[Math.floor(r() * PANTS.length)],
+    shirt: SHIRTS[Math.floor(r() * SHIRTS.length)],
     skin: SKINS[Math.floor(r() * SKINS.length)],
-    hat: skirt ? r() < 0.3 : r() < 0.75,
-    hatColor: r() < 0.5 ? 0x2a2a2a : 0x5a4a3a,
+    hat: false,
     hair: HAIR[Math.floor(r() * HAIR.length)],
-    hairStyle: skirt ? "rolls" : styles[Math.floor(r() * styles.length)],
+    hairStyle: styles[Math.floor(r() * styles.length)],
     tieColor: [0x5a2a24, 0x24304a, 0x3a3a2a, 0x2a2a2a][Math.floor(r() * 4)],
+    outfit: skirt ? "dress" : OUTFITS[Math.floor(r() * OUTFITS.length)],
     skirt,
+    build: r() < 0.15 ? "slim" : r() < 0.85 ? "average" : "broad",
   });
 }
 
@@ -383,10 +392,15 @@ function addHair(head, style, color, hat) {
     }
     return;
   }
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), m);
-  cap.scale.set(1.08, 0.78, 0.86);
-  cap.position.set(0, 0.148, -0.006);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.134, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), m);
+  cap.scale.set(1.14, 0.95, 1);
+  cap.position.set(0, 0.125, -0.008);
   head.add(cap);
+  for (const s of [-1, 1]) {
+    const side = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 3, 6), m);
+    side.position.set(s * 0.108, 0.08, 0.012);
+    head.add(side);
+  }
   if (style === "rolls") {
     for (const s of [-1, 1]) {
       const roll = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), m);
@@ -1094,7 +1108,7 @@ export class Brawler {
 
 export class Guard {
   constructor(scene, points, face = null) {
-    this.model = makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: true, hatColor: 0x1a1a1a });
+    this.model = makeHuman({ coat: 0x1c2430, pants: 0x1a1c22, hat: false, hair: 0x2a2420, outfit: "jacket" });
     this.points = points;
     this.face = face;
     this.i = 0;
