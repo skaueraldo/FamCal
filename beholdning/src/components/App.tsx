@@ -99,7 +99,8 @@ type Profile = {
   } | null;
 };
 
-type View = "oversikt" | "beholdning" | "lister" | "nyheter" | "utbytte" | "transaksjoner" | "fordeling" | "assistent";
+type View = "oversikt" | "beholdning" | "lister" | "nyheter" | "notater" | "utbytte" | "transaksjoner" | "fordeling" | "assistent";
+type Note = { id: string; title: string; body: string; updated_at: string };
 type Period = "1d" | "1w" | "1m" | "3m" | "6m" | "ytd" | "1y" | "3y" | "5y" | "max";
 type StockTab = "oversikt" | "graf" | "dybde" | "nyheter" | "analytikere" | "nokkel";
 
@@ -121,6 +122,7 @@ const NAV: { id: View; label: string }[] = [
   { id: "beholdning", label: "Beholdning" },
   { id: "lister", label: "Lister" },
   { id: "nyheter", label: "Nyheter" },
+  { id: "notater", label: "Notater" },
   { id: "utbytte", label: "Utbytte" },
   { id: "transaksjoner", label: "Transaksjoner" },
   { id: "fordeling", label: "Fordeling" },
@@ -245,6 +247,28 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [noteId, setNoteId] = useState<string | null>(null);
+  const [noteBody, setNoteBody] = useState("");
+  const [noteMenu, setNoteMenu] = useState(false);
+  const [noteName, setNoteName] = useState("");
+
+  useEffect(() => {
+    if (view !== "notater") return;
+    api<{ notes: Note[] }>("/api/notes")
+      .then((data) => {
+        setNotes(data.notes);
+        setNoteId((current) => current ?? data.notes[0]?.id ?? null);
+      })
+      .catch(() => undefined);
+  }, [view]);
+
+  useEffect(() => {
+    const note = notes.find((item) => item.id === noteId);
+    setNoteBody(note?.body ?? "");
+    // Only reload the text when the open note changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId]);
 
   const hide = state?.account.hide_balances ?? false;
   const windowQuery = range ? `from=${Math.round(range.from)}&to=${Math.round(range.to)}` : `period=${period}`;
@@ -939,6 +963,86 @@ export function App() {
               ))}
             </div>
             {visibleTx.length === 0 ? <div className="empty">Ingen transaksjoner i perioden.</div> : null}
+          </section>
+        ) : null}
+
+        {!symbol && view === "notater" ? (
+          <section className={noteMenu ? "notes-shell creating" : "notes-shell"}>
+            <aside className="notes-side">
+              <button className="text-btn" onClick={() => { setNoteName(""); setNoteMenu(true); }}>
+                Lag ny notat
+              </button>
+              <div className="notes-list">
+                {notes.map((note) => (
+                  <button
+                    key={note.id}
+                    className={note.id === noteId ? "note-link active" : "note-link"}
+                    aria-current={note.id === noteId ? "true" : undefined}
+                    onClick={() => setNoteId(note.id)}
+                  >
+                    {note.title}
+                  </button>
+                ))}
+              </div>
+            </aside>
+            <div className="notes-main">
+              {noteId ? (
+                <>
+                  <h2>{notes.find((note) => note.id === noteId)?.title}</h2>
+                  <textarea
+                    value={noteBody}
+                    aria-label="Notat"
+                    onChange={(event) => setNoteBody(event.target.value)}
+                    onBlur={() => {
+                      if (!noteId) return;
+                      api<{ notes: Note[] }>("/api/notes", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "save", id: noteId, body: noteBody }),
+                      })
+                        .then((data) => setNotes(data.notes))
+                        .catch(() => undefined);
+                    }}
+                  />
+                </>
+              ) : (
+                <p className="empty">Ingen notater ennå.</p>
+              )}
+            </div>
+            {noteMenu ? (
+              <div className="note-scrim">
+                <form
+                  className="note-menu"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const data = await api<{ note: Note; notes: Note[] }>("/api/notes", {
+                      method: "POST",
+                      body: JSON.stringify({ action: "create", title: noteName }),
+                    });
+                    setNotes(data.notes);
+                    setNoteId(data.note.id);
+                    setNoteBody("");
+                    setNoteMenu(false);
+                    setNoteName("");
+                  }}
+                >
+                  <input
+                    value={noteName}
+                    onChange={(event) => setNoteName(event.target.value)}
+                    placeholder="gi navn"
+                    aria-label="gi navn"
+                    autoFocus
+                  />
+                  <div className="note-menu-actions">
+                    <button className="solid-btn" type="submit">
+                      {noteName.trim() ? "opprett" : "opprett uten navn"}
+                    </button>
+                    <button className="text-btn" type="button" onClick={() => { setNoteMenu(false); setNoteName(""); }}>
+                      lukk
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : null}
           </section>
         ) : null}
 

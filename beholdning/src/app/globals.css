@@ -478,6 +478,82 @@ tbody tr:hover { background: var(--bg); }
 .bubble { margin: 0; padding: 10px 12px; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.you { background: var(--accent-weak); }
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.notes-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 520px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.notes-shell.creating .notes-side,
+.notes-shell.creating .notes-main {
+  opacity: 0.42;
+  filter: brightness(1.08);
+}
+.notes-side {
+  border-right: 1px solid var(--line);
+  padding: 12px 8px;
+  background: var(--bg);
+}
+.notes-side .text-btn { margin: 0 6px 10px; }
+.notes-list { display: grid; gap: 2px; }
+.note-link {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 9px 10px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-link.active {
+  opacity: 0.62;
+  background: #d9d9d9;
+  color: #1a1a1a;
+}
+[data-theme="dark"] .note-link.active {
+  background: #0d0d0d;
+  color: #f3f3f3;
+}
+.notes-main { padding: 16px 18px 20px; display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+.notes-main h2 { margin: 0; font-size: 18px; }
+.notes-main textarea {
+  width: 100%;
+  min-height: 360px;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+}
+.note-scrim {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.28);
+}
+.note-menu {
+  width: min(280px, calc(100% - 32px));
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.note-menu input {
+  height: 36px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  padding: 0 8px;
+  color: var(--ink);
+}
+.note-menu input::placeholder { color: var(--ink); opacity: 0.32; }
+.note-menu-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
 .chat-form input {
   height: 42px;
   border: 1px solid var(--line-strong);
@@ -505,4 +581,6 @@ tbody tr:hover { background: var(--bg); }
   .bar-row .track { grid-column: 1 / -1; }
   .bar-row .ask-btn { grid-column: 1 / -1; justify-self: start; }
   .chart, .chart-empty { height: 220px; }
+  .notes-shell { grid-template-columns: 132px 1fr; min-height: 420px; }
+  .notes-main textarea { min-height: 280px; }
 }
