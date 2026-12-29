@@ -13,6 +13,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     items: [
       {
+        en: "Beholdning can sort news by relevance to the share price and outlook, and a quiet Ask assistant button opens a new chat from any item.",
+        no: "Beholdning kan sortere nyheter etter relevans for kursen og fremtiden, og en liten Spør assistent-knapp åpner en ny samtale fra hva som helst.",
+      },
+      {
         en: "Beholdning saves the holdings, cash, purchase prices, and purchase dates, and transactions open on those purchases.",
         no: "Beholdning lagrer beholdning, kontanter, kjøpskurser og kjøpsdatoer, og transaksjonene åpner på disse kjøpene.",
       },

@@ -49,7 +49,10 @@ type NewsItem = {
   published: number;
   symbol: string;
   name: string;
+  relevance?: number;
+  why?: string;
 };
+type AskContext = { kind: string; title: string; detail: string; symbol?: string };
 type Profile = {
   quote: Quote;
   chart: Point[];
@@ -229,8 +232,12 @@ export function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [chat, setChat] = useState<{ role: "you" | "app"; text: string }[]>([
-    { role: "app", text: "Fortell meg hva som har endret seg. For eksempel «kjøpte 2 Kitron til 98», «utbytte Storebrand 120 kr» eller «tilgjengelig 4871»." },
+    { role: "app", text: "Spør om aksjene, nyhetene eller kontoen. Du kan også skrive en endring, for eksempel «kjøpte 2 Kitron til 98»." },
   ]);
+  const [askContext, setAskContext] = useState<AskContext | null>(null);
+  const [newsSort, setNewsSort] = useState<"time" | "relevance">("time");
+  const [rankedNews, setRankedNews] = useState<NewsItem[] | null>(null);
+  const [sortBusy, setSortBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
@@ -365,6 +372,27 @@ export function App() {
     setRange(null);
   }
 
+  function startAsk(context: AskContext) {
+    setAskContext(context);
+    setChat([{ role: "app", text: `Ny samtale om ${context.title}. Legg til en kommentar, eller send for å spørre hva dette betyr for kursen og fremtiden.` }]);
+    setDraft("");
+    setSymbol(null);
+    setView("assistent");
+  }
+
+  async function sortByRelevance(items: NewsItem[]) {
+    setSortBusy(true);
+    try {
+      const data = await api<{ items: NewsItem[] }>("/api/news/rank", { method: "POST", body: JSON.stringify({ items }) });
+      setRankedNews(data.items);
+      setNewsSort("relevance");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Kunne ikke sortere nyhetene.");
+    } finally {
+      setSortBusy(false);
+    }
+  }
+
   async function refresh() {
     await load();
   }
@@ -374,8 +402,20 @@ export function App() {
     if (!profile) return [];
     const start = range?.from ?? periodStart(period, since);
     const end = range?.to ?? Date.now() + 60_000;
-    return profile.news.filter((item) => item.published >= start && item.published <= end);
-  }, [symbol, profile, news, period, range, since]);
+    const filtered = profile.news.filter((item) => item.published >= start && item.published <= end);
+    if (newsSort !== "relevance" || !rankedNews) return filtered;
+    const order = new Map(rankedNews.map((item, index) => [item.id, index]));
+    return filtered
+      .map((item) => rankedNews.find((ranked) => ranked.id === item.id) ?? item)
+      .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
+  }, [symbol, profile, news, period, range, since, newsSort, rankedNews]);
+
+  const shownNews = newsSort === "relevance" && rankedNews ? rankedNews : news;
+
+  useEffect(() => {
+    setNewsSort("time");
+    setRankedNews(null);
+  }, [view, symbol, windowQuery]);
 
   const visibleTx = useMemo(() => {
     if (!state) return [];
@@ -490,6 +530,17 @@ export function App() {
             watched={watched}
             lists={state.watchlists}
             periodPct={returns[symbol] ?? null}
+            onAsk={startAsk}
+            newsSort={newsSort}
+            sortBusy={sortBusy}
+            onSortNews={() => {
+              if (newsSort === "relevance") {
+                setNewsSort("time");
+                setRankedNews(null);
+                return;
+              }
+              void sortByRelevance(visibleNews);
+            }}
             onBack={() => setSymbol(null)}
             onWatch={async (id) => {
               await api("/api/watch", {
@@ -530,18 +581,22 @@ export function App() {
                 <div className="stat">
                   <span>Markedsverdi</span>
                   <strong>{money(marketValue, hide)}</strong>
+                  <AskButton onAsk={startAsk} context={{ kind: "tall", title: "Markedsverdi", detail: `Markedsverdien er ${money(marketValue)}.` }} />
                 </div>
                 <div className="stat">
                   <span>Tilgjengelig</span>
                   <strong>{money(state.account.cash, hide)}</strong>
+                  <AskButton onAsk={startAsk} context={{ kind: "konto", title: "Tilgjengelig", detail: `Tilgjengelig for handel er ${money(state.account.cash)}.` }} />
                 </div>
                 <div className="stat">
                   <span>Urealisert</span>
                   <strong className={tone(rows.reduce((s, r) => s + r.pnl, 0))}>{signedMoney(rows.reduce((s, r) => s + r.pnl, 0), hide)}</strong>
+                  <AskButton onAsk={startAsk} context={{ kind: "tall", title: "Urealisert resultat", detail: `Urealisert resultat er ${signedMoney(rows.reduce((s, r) => s + r.pnl, 0))}.` }} />
                 </div>
                 <div className="stat">
                   <span>Utbytte</span>
                   <strong>{money(rows.reduce((s, r) => s + r.dividend, 0), hide)}</strong>
+                  <AskButton onAsk={startAsk} context={{ kind: "tall", title: "Utbytte", detail: `Registrert utbytte er ${money(rows.reduce((s, r) => s + r.dividend, 0))}.` }} />
                 </div>
                 <div className="row-actions">
                   <button className="text-btn" onClick={() => setDialog({ type: "cash" })}>
@@ -557,7 +612,10 @@ export function App() {
             <section className="panel">
               <div className="panel-h">
                 <h2>Utvikling</h2>
-                <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+                <div className="row-actions start">
+                  <AskButton onAsk={startAsk} context={{ kind: "graf", title: "Porteføljens utvikling", detail: `Egenkapital ${money(equity)}. Perioden er valgt i grafen.` }} />
+                  <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+                </div>
               </div>
               <button className="chart-hit" onClick={() => setView("beholdning")}>
                 <Chart points={history.portfolio} compare={normalizeCompare(history.portfolio, history.index)} />
@@ -576,7 +634,7 @@ export function App() {
                     Vis alle
                   </button>
                 </div>
-                <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} />
+                <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} onAsk={startAsk} />
               </section>
               <section className="panel">
                 <div className="panel-h">
@@ -585,7 +643,7 @@ export function App() {
                     Alle
                   </button>
                 </div>
-                <NewsList items={news.slice(0, 6)} onOpen={openSymbol} />
+                <NewsList items={shownNews.slice(0, 6)} onOpen={openSymbol} onAsk={startAsk} />
               </section>
             </div>
           </>
@@ -600,7 +658,7 @@ export function App() {
             <div className="panel-b">
               <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
             </div>
-            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} detailed />
+            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} onAsk={startAsk} detailed />
             <div className="panel-b">
               <button className="text-btn" onClick={() => setDialog({ type: "holding" })}>
                 Registrer beholdning
@@ -613,12 +671,30 @@ export function App() {
           <section className="panel">
             <div className="panel-h">
               <h2>Nyheter</h2>
-              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+              <div className="row-actions start">
+                <button
+                  className="text-btn"
+                  aria-pressed={newsSort === "relevance"}
+                  disabled={sortBusy}
+                  onClick={() => {
+                    if (newsSort === "relevance") {
+                      setNewsSort("time");
+                      setRankedNews(null);
+                      return;
+                    }
+                    void sortByRelevance(news);
+                  }}
+                >
+                  {sortBusy ? "Sorterer…" : newsSort === "relevance" ? "Nyeste først" : "Sorter etter relevans"}
+                </button>
+                <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+              </div>
             </div>
             <div className="panel-b">
               <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
+              {newsSort === "relevance" ? <p className="sort-note">Sortert etter relevans for kursen og fremtiden.</p> : null}
             </div>
-            <NewsList items={news} onOpen={openSymbol} />
+            <NewsList items={shownNews} onOpen={openSymbol} onAsk={startAsk} />
           </section>
         ) : null}
 
@@ -664,6 +740,7 @@ export function App() {
                     quotes={state.quotes}
                     returns={returns}
                     onOpen={openSymbol}
+                    onAsk={startAsk}
                     onRemove={async (s) => {
                       await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "remove", listId: activeList.id, symbol: s }) });
                       await load();
@@ -685,7 +762,7 @@ export function App() {
                 Registrer utbytte
               </button>
             </div>
-            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} dividendOnly />
+            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} onAsk={startAsk} dividendOnly />
           </section>
         ) : null}
 
@@ -693,8 +770,19 @@ export function App() {
           <section className="panel">
             <div className="panel-h">
               <h2>Assistent</h2>
+              <button
+                className="text-btn"
+                onClick={() => {
+                  setAskContext(null);
+                  setChat([{ role: "app", text: "Ny samtale. Spør om aksjene, nyhetene eller kontoen." }]);
+                  setDraft("");
+                }}
+              >
+                Ny chat
+              </button>
             </div>
             <div className="panel-b chat">
+              {askContext ? <p className="ask-context">{askContext.title}</p> : null}
               {chat.map((line, index) => (
                 <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
                   {line.text}
@@ -704,23 +792,27 @@ export function App() {
                 className="chat-form"
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  const message = draft.trim();
+                  const message = draft.trim() || (askContext ? "Hva betyr dette for kursen og fremtiden?" : "");
                   if (!message || chatBusy) return;
+                  const history = chat;
                   setDraft("");
                   setChat((lines) => [...lines, { role: "you", text: message }]);
                   setChatBusy(true);
                   try {
-                    const data = await api<{ reply: string }>("/api/assistant", { method: "POST", body: JSON.stringify({ message }) });
+                    const data = await api<{ reply: string }>("/api/assistant", {
+                      method: "POST",
+                      body: JSON.stringify({ message, history, context: askContext }),
+                    });
                     setChat((lines) => [...lines, { role: "app", text: data.reply }]);
                     await load();
                   } catch (err) {
-                    setChat((lines) => [...lines, { role: "app", text: err instanceof Error ? err.message : "Kunne ikke oppdatere." }]);
+                    setChat((lines) => [...lines, { role: "app", text: err instanceof Error ? err.message : "Kunne ikke svare." }]);
                   } finally {
                     setChatBusy(false);
                   }
                 }}
               >
-                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Skriv en endring" aria-label="Melding til assistenten" />
+                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={askContext ? "Legg til en kommentar" : "Skriv en melding"} aria-label="Melding til assistenten" />
                 <button className="solid-btn" disabled={chatBusy}>
                   Send
                 </button>
@@ -745,6 +837,7 @@ export function App() {
                     <th>Antall</th>
                     <th>Kurs</th>
                     <th>Beløp</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -756,6 +849,17 @@ export function App() {
                       <td>{tx.quantity != null ? qty(tx.quantity) : "–"}</td>
                       <td>{tx.price != null ? money(tx.price) : "–"}</td>
                       <td className={tone(tx.amount)}>{signedMoney(tx.amount, hide)}</td>
+                      <td onClick={(event) => event.stopPropagation()}>
+                        <AskButton
+                          onAsk={startAsk}
+                          context={{
+                            kind: "transaksjon",
+                            title: `${labelKind(tx.kind)} ${tx.name ?? "Konto"}`,
+                            detail: `${when(tx.created_at)}. Antall ${tx.quantity ?? "–"}, kurs ${tx.price ?? "–"}, beløp ${tx.amount}.`,
+                            symbol: tx.symbol ?? undefined,
+                          }}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -763,7 +867,7 @@ export function App() {
             </div>
             <div className="phone-cards">
               {visibleTx.map((tx) => (
-                <button key={tx.id} className="stock-card" onClick={() => tx.symbol && openSymbol(tx.symbol)}>
+                <div key={tx.id} className="stock-card" onClick={() => tx.symbol && openSymbol(tx.symbol)}>
                   <span className="stock-card-top">
                     <span>
                       <strong>{labelKind(tx.kind)}</strong>
@@ -773,7 +877,16 @@ export function App() {
                     </span>
                     <span className={tone(tx.amount)}>{signedMoney(tx.amount, hide)}</span>
                   </span>
-                </button>
+                  <AskButton
+                    onAsk={startAsk}
+                    context={{
+                      kind: "transaksjon",
+                      title: `${labelKind(tx.kind)} ${tx.name ?? "Konto"}`,
+                      detail: `${when(tx.created_at)}. Antall ${tx.quantity ?? "–"}, kurs ${tx.price ?? "–"}.`,
+                      symbol: tx.symbol ?? undefined,
+                    }}
+                  />
+                </div>
               ))}
             </div>
             {visibleTx.length === 0 ? <div className="empty">Ingen transaksjoner i perioden.</div> : null}
@@ -792,16 +905,25 @@ export function App() {
                 .map((row) => {
                   const share = equity ? (row.marketValue / equity) * 100 : 0;
                   return (
-                    <button className="bar-row" key={row.symbol} onClick={() => openSymbol(row.symbol)}>
-                      <span className="bar-name">
+                    <div className="bar-row" key={row.symbol}>
+                      <button className="bar-name" onClick={() => openSymbol(row.symbol)}>
                         <Logo symbol={row.symbol} name={row.name} />
                         {row.name}
-                      </span>
+                      </button>
                       <div className="track">
                         <div className="fill" style={{ width: `${share}%` }} />
                       </div>
                       <strong>{pct(share).replace("+", "")}</strong>
-                    </button>
+                      <AskButton
+                        onAsk={startAsk}
+                        context={{
+                          kind: "aksje",
+                          title: row.name,
+                          detail: `${row.symbol} utgjør ${share.toFixed(1)} % av porteføljen. ${qty(row.quantity)} stk, verdi ${money(row.marketValue)}.`,
+                          symbol: row.symbol,
+                        }}
+                      />
+                    </div>
                   );
                 })}
             </div>
@@ -847,7 +969,30 @@ function newsWhen(ms: number) {
   return new Intl.DateTimeFormat("nb-NO", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
 }
 
-function NewsList({ items, onOpen }: { items: NewsItem[]; onOpen: (symbol: string) => void }) {
+function AskButton({ context, onAsk }: { context: AskContext; onAsk: (context: AskContext) => void }) {
+  return (
+    <button
+      type="button"
+      className="ask-btn"
+      onClick={(event) => {
+        event.stopPropagation();
+        onAsk(context);
+      }}
+    >
+      Spør assistent
+    </button>
+  );
+}
+
+function NewsList({
+  items,
+  onOpen,
+  onAsk,
+}: {
+  items: NewsItem[];
+  onOpen: (symbol: string) => void;
+  onAsk: (context: AskContext) => void;
+}) {
   if (items.length === 0) return <div className="empty">Ingen nyheter i perioden.</div>;
   return (
     <div className="news-list">
@@ -860,9 +1005,22 @@ function NewsList({ items, onOpen }: { items: NewsItem[]; onOpen: (symbol: strin
           <a href={item.url} target="_blank" rel="noreferrer">
             {item.title}
           </a>
-          <small>
-            {item.publisher} · {newsWhen(item.published)}
+          <small className="news-meta">
+            <span>
+              {item.publisher} · {newsWhen(item.published)}
+              {item.relevance != null ? ` · relevans ${Math.round(item.relevance)}` : ""}
+            </span>
+            <AskButton
+              onAsk={onAsk}
+              context={{
+                kind: "nyhet",
+                title: item.title,
+                detail: `${item.name} (${item.symbol}). ${item.publisher}. ${item.why ?? ""}`,
+                symbol: item.symbol,
+              }}
+            />
           </small>
+          {item.why ? <small>{item.why}</small> : null}
         </article>
       ))}
     </div>
@@ -873,12 +1031,14 @@ function HoldingsTable({
   rows,
   hide,
   onOpen,
+  onAsk,
   detailed,
   dividendOnly,
 }: {
   rows: Array<Holding & { last: number; marketValue: number; pnl: number; pnlPct: number; dayPct: number; periodPct: number | null; dividend?: number }>;
   hide: boolean;
   onOpen: (symbol: string) => void;
+  onAsk: (context: AskContext) => void;
   detailed?: boolean;
   dividendOnly?: boolean;
 }) {
@@ -887,7 +1047,7 @@ function HoldingsTable({
     <>
       <div className="phone-cards">
         {rows.map((row) => (
-          <button key={row.symbol} className="stock-card" onClick={() => onOpen(row.symbol)}>
+          <div key={row.symbol} className="stock-card" onClick={() => onOpen(row.symbol)}>
             <span className="stock-card-top">
               <span className="stock-id">
                 <Logo symbol={row.symbol} name={row.name} />
@@ -903,7 +1063,16 @@ function HoldingsTable({
                 {dividendOnly ? `${money(row.dividend ?? 0, hide)}` : row.periodPct != null ? pct(row.periodPct) : pct(row.pnlPct)}
               </span>
             </span>
-          </button>
+            <AskButton
+              onAsk={onAsk}
+              context={{
+                kind: "aksje",
+                title: row.name,
+                detail: `${row.symbol}: ${qty(row.quantity)} stk, siste ${money(row.last)}, GAV ${money(row.gav)}, avkastning ${pct(row.pnlPct)}.`,
+                symbol: row.symbol,
+              }}
+            />
+          </div>
         ))}
       </div>
       <div className="desk-table">
@@ -922,6 +1091,7 @@ function HoldingsTable({
                   <th>Avkastning</th>
                 </>
               )}
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -950,6 +1120,17 @@ function HoldingsTable({
                     <td className={tone(row.pnl)}>{pct(row.pnlPct)}</td>
                   </>
                 )}
+                <td onClick={(event) => event.stopPropagation()}>
+                  <AskButton
+                    onAsk={onAsk}
+                    context={{
+                      kind: "aksje",
+                      title: row.name,
+                      detail: `${row.symbol}: ${qty(row.quantity)} stk, siste ${money(row.last)}, GAV ${money(row.gav)}, avkastning ${pct(row.pnlPct)}.`,
+                      symbol: row.symbol,
+                    }}
+                  />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -964,12 +1145,14 @@ function WatchTable({
   quotes,
   returns,
   onOpen,
+  onAsk,
   onRemove,
 }: {
   items: { symbol: string; name: string }[];
   quotes: Record<string, Quote>;
   returns: Record<string, number>;
   onOpen: (symbol: string) => void;
+  onAsk: (context: AskContext) => void;
   onRemove?: (symbol: string) => void;
 }) {
   if (items.length === 0) return <div className="empty">Listen er tom. Søk opp en aksje og følg den.</div>;
@@ -981,6 +1164,7 @@ function WatchTable({
           <th>Siste</th>
           <th>I dag</th>
           <th>Periode</th>
+          <th></th>
           {onRemove ? <th></th> : null}
         </tr>
       </thead>
@@ -1001,6 +1185,17 @@ function WatchTable({
               <td>{q ? money(q.last) : "–"}</td>
               <td className={tone(q?.changePercent ?? 0)}>{q ? pct(q.changePercent) : "–"}</td>
               <td className={tone(returns[item.symbol] ?? 0)}>{returns[item.symbol] != null ? pct(returns[item.symbol]) : "–"}</td>
+              <td onClick={(event) => event.stopPropagation()}>
+                <AskButton
+                  onAsk={onAsk}
+                  context={{
+                    kind: "aksje",
+                    title: item.name,
+                    detail: `${item.symbol}. Siste kurs ${q ? money(q.last) : "ukjent"}.`,
+                    symbol: item.symbol,
+                  }}
+                />
+              </td>
               {onRemove ? (
                 <td onClick={(e) => e.stopPropagation()}>
                   <button className="text-btn" onClick={() => onRemove(item.symbol)}>
@@ -1056,6 +1251,10 @@ function Instrument({
   watched,
   lists,
   periodPct,
+  onAsk,
+  newsSort,
+  sortBusy,
+  onSortNews,
   onBack,
   onWatch,
   onUnwatch,
@@ -1077,6 +1276,10 @@ function Instrument({
   watched: boolean;
   lists: Watchlist[];
   periodPct: number | null;
+  onAsk: (context: AskContext) => void;
+  newsSort: "time" | "relevance";
+  sortBusy: boolean;
+  onSortNews: () => void;
   onBack: () => void;
   onWatch: (listId: string) => Promise<void>;
   onUnwatch: () => Promise<void>;
@@ -1111,9 +1314,20 @@ function Instrument({
             </p>
           </div>
         </div>
-        <button className="text-btn" onClick={() => (watched ? onUnwatch() : setPick((v) => !v))}>
-          {watched ? "Følger" : "Følg"}
-        </button>
+        <div className="row-actions start">
+          <AskButton
+            onAsk={onAsk}
+            context={{
+              kind: "aksje",
+              title: quote.name,
+              detail: `${quote.symbol}. Siste kurs ${money(quote.last)}, i dag ${pct(quote.changePercent)}.${holding ? ` Du eier ${qty(holding.quantity)} stk med GAV ${money(holding.gav)}.` : ""}`,
+              symbol: quote.symbol,
+            }}
+          />
+          <button className="text-btn" onClick={() => (watched ? onUnwatch() : setPick((v) => !v))}>
+            {watched ? "Følger" : "Følg"}
+          </button>
+        </div>
       </div>
       {pick ? (
         <div className="panel">
@@ -1146,7 +1360,18 @@ function Instrument({
         <section className="panel">
           <div className="panel-h">
             <h2>Kurs</h2>
-            <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
+            <div className="row-actions start">
+              <AskButton
+                onAsk={onAsk}
+                context={{
+                  kind: "graf",
+                  title: `Kursgraf for ${quote.name}`,
+                  detail: `${quote.symbol}. Siste kurs ${money(quote.last)}, periodeavkastning ${periodPct != null ? pct(periodPct) : "ukjent"}.`,
+                  symbol: quote.symbol,
+                }}
+              />
+              <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
+            </div>
           </div>
           <div className="panel-b">
             <Chart points={chart} height={tab === "graf" ? 360 : 280} />
@@ -1154,12 +1379,12 @@ function Instrument({
           </div>
           {tab === "oversikt" ? (
             <div className="keys">
-              <div className="key"><span>I dag høy</span><strong>{quote.dayHigh != null ? money(quote.dayHigh) : "–"}</strong></div>
-              <div className="key"><span>I dag lav</span><strong>{quote.dayLow != null ? money(quote.dayLow) : "–"}</strong></div>
-              <div className="key"><span>52 uker høy</span><strong>{quote.week52High != null ? money(quote.week52High) : "–"}</strong></div>
-              <div className="key"><span>52 uker lav</span><strong>{quote.week52Low != null ? money(quote.week52Low) : "–"}</strong></div>
-              <div className="key"><span>Beste kjøp</span><strong>{book?.levels[0]?.bid != null ? money(book.levels[0].bid) : "–"}</strong></div>
-              <div className="key"><span>Beste salg</span><strong>{book?.levels[0]?.ask != null ? money(book.levels[0].ask) : "–"}</strong></div>
+              <div className="key"><span>I dag høy</span><strong>{quote.dayHigh != null ? money(quote.dayHigh) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: i dag høy`, detail: `Dagens høyeste kurs er ${quote.dayHigh ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+              <div className="key"><span>I dag lav</span><strong>{quote.dayLow != null ? money(quote.dayLow) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: i dag lav`, detail: `Dagens laveste kurs er ${quote.dayLow ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+              <div className="key"><span>52 uker høy</span><strong>{quote.week52High != null ? money(quote.week52High) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: 52 uker høy`, detail: `Høyeste kurs siste 52 uker er ${quote.week52High ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+              <div className="key"><span>52 uker lav</span><strong>{quote.week52Low != null ? money(quote.week52Low) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: 52 uker lav`, detail: `Laveste kurs siste 52 uker er ${quote.week52Low ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+              <div className="key"><span>Beste kjøp</span><strong>{book?.levels[0]?.bid != null ? money(book.levels[0].bid) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: beste kjøp`, detail: `Beste kjøpskurs er ${book?.levels[0]?.bid ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+              <div className="key"><span>Beste salg</span><strong>{book?.levels[0]?.ask != null ? money(book.levels[0].ask) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: beste salg`, detail: `Beste salgskurs er ${book?.levels[0]?.ask ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
               {holding ? (
                 <>
                   <div className="key"><span>Du eier</span><strong>{qty(holding.quantity)} · GAV {money(holding.gav)}</strong></div>
@@ -1176,11 +1401,25 @@ function Instrument({
       {tab === "oversikt" ? (
         <div className="split">
           <section className="panel">
-            <div className="panel-h"><h2>Nyheter</h2></div>
-            <NewsList items={news.slice(0, 5)} onOpen={() => setTab("nyheter")} />
+            <div className="panel-h">
+              <h2>Nyheter</h2>
+              <AskButton onAsk={onAsk} context={{ kind: "nyheter", title: `Nyheter om ${quote.name}`, detail: news.slice(0, 5).map((item) => item.title).join(" | "), symbol: quote.symbol }} />
+            </div>
+            <NewsList items={news.slice(0, 5)} onOpen={() => setTab("nyheter")} onAsk={onAsk} />
           </section>
           <section className="panel">
-            <div className="panel-h"><h2>Analytikere</h2></div>
+            <div className="panel-h">
+              <h2>Analytikere</h2>
+              <AskButton
+                onAsk={onAsk}
+                context={{
+                  kind: "analytikere",
+                  title: `Analytikere om ${quote.name}`,
+                  detail: `Anbefaling ${recommendationLabel(analyst?.recommendation ?? null)}. Snittkursmål ${analyst?.targetMean ?? "ukjent"}. ${analyst?.analysts ?? 0} analytikere.`,
+                  symbol: quote.symbol,
+                }}
+              />
+            </div>
             <div className="panel-b">
               <p>Anbefaling: <strong>{recommendationLabel(analyst?.recommendation ?? null)}</strong></p>
               <p>Snittkursmål: <strong>{analyst?.targetMean != null ? money(analyst.targetMean) : "–"}</strong></p>
@@ -1194,7 +1433,18 @@ function Instrument({
         <section className="panel">
           <div className="panel-h">
             <h2>Ordredybde</h2>
-            <span className="muted">{book?.source ?? "Oslo Børs"}</span>
+            <div className="row-actions start">
+              <AskButton
+                onAsk={onAsk}
+                context={{
+                  kind: "ordredybde",
+                  title: `Ordredybde for ${quote.name}`,
+                  detail: `Beste kjøp ${book?.levels[0]?.bid ?? "ukjent"}, beste salg ${book?.levels[0]?.ask ?? "ukjent"}.`,
+                  symbol: quote.symbol,
+                }}
+              />
+              <span className="muted">{book?.source ?? "Oslo Børs"}</span>
+            </div>
           </div>
           {book && book.levels.length > 0 ? (
             <table className="book">
@@ -1231,22 +1481,31 @@ function Instrument({
         <section className="panel">
           <div className="panel-h">
             <h2>Nyheter</h2>
-            <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
+            <div className="row-actions start">
+              <button className="text-btn" aria-pressed={newsSort === "relevance"} disabled={sortBusy} onClick={onSortNews}>
+                {sortBusy ? "Sorterer…" : newsSort === "relevance" ? "Nyeste først" : "Sorter etter relevans"}
+              </button>
+              <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
+            </div>
           </div>
-          <NewsList items={news} onOpen={() => undefined} />
+          {newsSort === "relevance" ? <p className="panel-b sort-note">Sortert etter relevans for kursen og fremtiden.</p> : null}
+          <NewsList items={news} onOpen={() => undefined} onAsk={onAsk} />
         </section>
       ) : null}
 
       {tab === "analytikere" ? (
         <section className="panel">
-          <div className="panel-h"><h2>Analytikere</h2></div>
+          <div className="panel-h">
+            <h2>Analytikere</h2>
+            <AskButton onAsk={onAsk} context={{ kind: "analytikere", title: `Analytikere om ${quote.name}`, detail: `Anbefaling ${recommendationLabel(analyst?.recommendation ?? null)}. Snittkursmål ${analyst?.targetMean ?? "ukjent"}.`, symbol: quote.symbol }} />
+          </div>
           <div className="keys">
-            <div className="key"><span>Anbefaling</span><strong>{recommendationLabel(analyst?.recommendation ?? null)}</strong></div>
-            <div className="key"><span>Antall</span><strong>{analyst?.analysts ?? "–"}</strong></div>
-            <div className="key"><span>Lavt kursmål</span><strong>{analyst?.targetLow != null ? money(analyst.targetLow) : "–"}</strong></div>
-            <div className="key"><span>Snitt kursmål</span><strong>{analyst?.targetMean != null ? money(analyst.targetMean) : "–"}</strong></div>
-            <div className="key"><span>Høyt kursmål</span><strong>{analyst?.targetHigh != null ? money(analyst.targetHigh) : "–"}</strong></div>
-            <div className="key"><span>Siste kurs</span><strong>{money(quote.last)}</strong></div>
+            <div className="key"><span>Anbefaling</span><strong>{recommendationLabel(analyst?.recommendation ?? null)}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: anbefaling`, detail: `Anbefalingen er ${recommendationLabel(analyst?.recommendation ?? null)}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Antall</span><strong>{analyst?.analysts ?? "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: antall analytikere`, detail: `${analyst?.analysts ?? "Ukjent"} analytikere følger aksjen.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Lavt kursmål</span><strong>{analyst?.targetLow != null ? money(analyst.targetLow) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: lavt kursmål`, detail: `Laveste kursmål er ${analyst?.targetLow ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Snitt kursmål</span><strong>{analyst?.targetMean != null ? money(analyst.targetMean) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: snitt kursmål`, detail: `Snittkursmålet er ${analyst?.targetMean ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Høyt kursmål</span><strong>{analyst?.targetHigh != null ? money(analyst.targetHigh) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: høyt kursmål`, detail: `Høyeste kursmål er ${analyst?.targetHigh ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Siste kurs</span><strong>{money(quote.last)}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: siste kurs`, detail: `Siste kurs er ${money(quote.last)}.`, symbol: quote.symbol }} /></div>
           </div>
           <table>
             <thead>
@@ -1277,22 +1536,30 @@ function Instrument({
 
       {tab === "nokkel" ? (
         <section className="panel">
-          <div className="panel-h"><h2>Nøkkeltall</h2></div>
-          <div className="keys">
-            <div className="key"><span>Markedsverdi</span><strong>{keys?.marketCap != null ? qty(keys.marketCap) : "–"}</strong></div>
-            <div className="key"><span>P/E</span><strong>{keys?.pe != null ? money(keys.pe) : "–"}</strong></div>
-            <div className="key"><span>P/B</span><strong>{keys?.pb != null ? money(keys.pb) : "–"}</strong></div>
-            <div className="key"><span>EPS</span><strong>{keys?.eps != null ? money(keys.eps) : "–"}</strong></div>
-            <div className="key"><span>Direkteavkastning</span><strong>{keys?.dividendYield != null ? pct(keys.dividendYield * 100).replace("+", "") : "–"}</strong></div>
-            <div className="key"><span>Utbytte per aksje</span><strong>{keys?.dividendRate != null ? money(keys.dividendRate) : "–"}</strong></div>
-            <div className="key"><span>Beta</span><strong>{keys?.beta != null ? money(keys.beta) : "–"}</strong></div>
-            <div className="key"><span>Åpning</span><strong>{keys?.open != null ? money(keys.open) : "–"}</strong></div>
-            <div className="key"><span>Neste rapport</span><strong>{keys?.earningsDate ?? "–"}</strong></div>
-            <div className="key"><span>Eks. utbytte</span><strong>{keys?.exDividendDate ?? "–"}</strong></div>
-            <div className="key"><span>Sektor</span><strong>{keys?.sector ?? "–"}</strong></div>
-            <div className="key"><span>Bransje</span><strong>{keys?.industry ?? "–"}</strong></div>
+          <div className="panel-h">
+            <h2>Nøkkeltall</h2>
+            <AskButton onAsk={onAsk} context={{ kind: "nøkkeltall", title: `Nøkkeltall for ${quote.name}`, detail: `P/E ${keys?.pe ?? "ukjent"}, direkteavkastning ${keys?.dividendYield ?? "ukjent"}, sektor ${keys?.sector ?? "ukjent"}.`, symbol: quote.symbol }} />
           </div>
-          {keys?.description ? <p className="panel-b about">{keys.description}</p> : null}
+          <div className="keys">
+            <div className="key"><span>Markedsverdi</span><strong>{keys?.marketCap != null ? qty(keys.marketCap) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: markedsverdi`, detail: `Markedsverdien er ${keys?.marketCap ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>P/E</span><strong>{keys?.pe != null ? money(keys.pe) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: P/E`, detail: `P/E er ${keys?.pe ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>P/B</span><strong>{keys?.pb != null ? money(keys.pb) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: P/B`, detail: `P/B er ${keys?.pb ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>EPS</span><strong>{keys?.eps != null ? money(keys.eps) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: EPS`, detail: `EPS er ${keys?.eps ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Direkteavkastning</span><strong>{keys?.dividendYield != null ? pct(keys.dividendYield * 100).replace("+", "") : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: direkteavkastning`, detail: `Direkteavkastningen er ${keys?.dividendYield ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Utbytte per aksje</span><strong>{keys?.dividendRate != null ? money(keys.dividendRate) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: utbytte per aksje`, detail: `Utbytte per aksje er ${keys?.dividendRate ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Beta</span><strong>{keys?.beta != null ? money(keys.beta) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: beta`, detail: `Beta er ${keys?.beta ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Åpning</span><strong>{keys?.open != null ? money(keys.open) : "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: åpning`, detail: `Åpningskursen er ${keys?.open ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Neste rapport</span><strong>{keys?.earningsDate ?? "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: neste rapport`, detail: `Neste rapport er ${keys?.earningsDate ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Eks. utbytte</span><strong>{keys?.exDividendDate ?? "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: eks. utbytte`, detail: `Eks. utbytte er ${keys?.exDividendDate ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Sektor</span><strong>{keys?.sector ?? "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: sektor`, detail: `Sektoren er ${keys?.sector ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+            <div className="key"><span>Bransje</span><strong>{keys?.industry ?? "–"}</strong><AskButton onAsk={onAsk} context={{ kind: "tall", title: `${quote.name}: bransje`, detail: `Bransjen er ${keys?.industry ?? "ukjent"}.`, symbol: quote.symbol }} /></div>
+          </div>
+          {keys?.description ? (
+            <p className="panel-b about">
+              {keys.description}{" "}
+              <AskButton onAsk={onAsk} context={{ kind: "aksje", title: `Om ${quote.name}`, detail: keys.description.slice(0, 700), symbol: quote.symbol }} />
+            </p>
+          ) : null}
           <div className="panel-b muted">
             {[keys?.city, keys?.country].filter(Boolean).join(", ")}
             {keys?.employees != null ? ` · ${qty(keys.employees)} ansatte` : ""}

@@ -343,7 +343,7 @@ tbody tr:hover { background: var(--bg); }
 .bars { display: grid; gap: 8px; }
 .bar-row {
   display: grid;
-  grid-template-columns: 180px 1fr 80px;
+  grid-template-columns: 180px 1fr 80px auto;
   gap: 10px;
   align-items: center;
   width: 100%;
@@ -352,7 +352,15 @@ tbody tr:hover { background: var(--bg); }
   padding: 4px 0;
   text-align: left;
 }
-.bar-name { display: flex; align-items: center; gap: 8px; }
+.bar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+}
 .track { height: 8px; background: var(--bg); }
 .fill { height: 8px; background: var(--accent); }
 
@@ -381,6 +389,20 @@ tbody tr:hover { background: var(--bg); }
 .news-item a { color: var(--ink); text-decoration: none; font-weight: 600; }
 .news-item a:hover { text-decoration: underline; }
 .news-item small { color: var(--muted); }
+.news-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ask-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0;
+  opacity: 0.72;
+}
+.ask-btn:hover { color: var(--ink); opacity: 1; }
+.ask-btn { white-space: nowrap; }
+.ask-context { margin: 0; color: var(--muted); font-size: 13px; }
+.sort-note { margin: 0; color: var(--muted); font-size: 12px; }
 .news-stock {
   display: flex;
   align-items: center;
@@ -453,7 +475,7 @@ tbody tr:hover { background: var(--bg); }
 .stock-card-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .stock-card small { display: block; color: var(--muted); }
 .chat { display: grid; gap: 8px; }
-.bubble { margin: 0; padding: 10px 12px; background: var(--bg); }
+.bubble { margin: 0; padding: 10px 12px; background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.you { background: var(--accent-weak); }
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
 .chat-form input {
@@ -481,5 +503,6 @@ tbody tr:hover { background: var(--bg); }
   .panel-h { flex-wrap: wrap; }
   .bar-row { grid-template-columns: 1fr 70px; }
   .bar-row .track { grid-column: 1 / -1; }
+  .bar-row .ask-btn { grid-column: 1 / -1; justify-self: start; }
   .chart, .chart-empty { height: 220px; }
 }
