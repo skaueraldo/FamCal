@@ -13,6 +13,14 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     items: [
       {
+        en: "Each Beholdning section has a small icon beside its name.",
+        no: "Hver seksjon i Beholdning har et lite ikon ved navnet.",
+      },
+      {
+        en: "Beholdning has a notes section with saved notes on the left and a small name box when you create one.",
+        no: "Beholdning har en notatseksjon med lagrede notater til venstre og en liten navneboks når du lager et nytt.",
+      },
+      {
         en: "Beholdning shows world news beside stock news, sorts both by relevance to the shares you own, and saves assistant chats.",
         no: "Beholdning viser verdensnyheter ved siden av aksjenyheter, sorterer begge etter relevans for aksjene du eier, og lagrer samtalene med assistenten.",
       },

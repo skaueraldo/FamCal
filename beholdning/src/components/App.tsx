@@ -99,7 +99,8 @@ type Profile = {
   } | null;
 };
 
-type View = "oversikt" | "beholdning" | "lister" | "nyheter" | "utbytte" | "transaksjoner" | "fordeling" | "assistent";
+type View = "oversikt" | "beholdning" | "lister" | "nyheter" | "notater" | "utbytte" | "transaksjoner" | "fordeling" | "assistent";
+type Note = { id: string; title: string; body: string; updated_at: string };
 type Period = "1d" | "1w" | "1m" | "3m" | "6m" | "ytd" | "1y" | "3y" | "5y" | "max";
 type StockTab = "oversikt" | "graf" | "dybde" | "nyheter" | "analytikere" | "nokkel";
 
@@ -121,11 +122,36 @@ const NAV: { id: View; label: string }[] = [
   { id: "beholdning", label: "Beholdning" },
   { id: "lister", label: "Lister" },
   { id: "nyheter", label: "Nyheter" },
+  { id: "notater", label: "Notater" },
   { id: "utbytte", label: "Utbytte" },
   { id: "transaksjoner", label: "Transaksjoner" },
   { id: "fordeling", label: "Fordeling" },
   { id: "assistent", label: "Assistent" },
 ];
+
+function SectionIcon({ name }: { name: string }) {
+  const paths: Record<string, string> = {
+    oversikt: "M3 3h5v5H3zm7 0h5v5h-5zM3 10h5v5H3zm7 0h5v5h-5z",
+    beholdning: "M3 6h12v9H3zm2-2h8v2H5z",
+    lister: "M4 4h2v2H4zm4 0h8v2H8zM4 8h2v2H4zm4 0h8v2H8zM4 12h2v2H4zm4 0h8v2H8z",
+    nyheter: "M3 4h12v11H3zm2 2v2h8V6zm0 4v1h8v-1zm0 3v1h5v-1z",
+    notater: "M5 3h8l2 2v11H5zm2 4h6v1H7zm0 3h6v1H7z",
+    utbytte: "M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2zm0 2v2m0 6v2M7 8h4",
+    transaksjoner: "M4 6h8l-2-2m2 2-2 2M14 12H6l2-2m-2 2 2 2",
+    fordeling: "M9 2v7h7A7 7 0 0 0 9 2zm-1 1.2A7 7 0 1 0 15.8 10H8z",
+    assistent: "M3 4h12v8H8l-3 3v-3H3z",
+    graf: "M3 14V8h2v6zm4 0V4h2v10zm4 0V6h2v8z",
+    dybde: "M3 4h5v2H3zm0 4h8v2H3zm0 4h4v2H3zm9-8h3v2h-3zm-2 4h5v2h-5zm2 4h3v2h-3z",
+    analytikere: "M9 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 15c0-3 2.2-5 5-5s5 2 5 5",
+    nokkel: "M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4z",
+  };
+  const stroke = name === "utbytte" || name === "transaksjoner" || name === "analytikere";
+  return (
+    <svg className="section-icon" viewBox="0 0 18 18" aria-hidden="true">
+      <path d={paths[name] ?? paths.oversikt} fill={stroke ? "none" : "currentColor"} stroke={stroke ? "currentColor" : "none"} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 const STOCK_TABS: { id: StockTab; label: string }[] = [
   { id: "oversikt", label: "Oversikt" },
@@ -245,6 +271,28 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [noteId, setNoteId] = useState<string | null>(null);
+  const [noteBody, setNoteBody] = useState("");
+  const [noteMenu, setNoteMenu] = useState(false);
+  const [noteName, setNoteName] = useState("");
+
+  useEffect(() => {
+    if (view !== "notater") return;
+    api<{ notes: Note[] }>("/api/notes")
+      .then((data) => {
+        setNotes(data.notes);
+        setNoteId((current) => current ?? data.notes[0]?.id ?? null);
+      })
+      .catch(() => undefined);
+  }, [view]);
+
+  useEffect(() => {
+    const note = notes.find((item) => item.id === noteId);
+    setNoteBody(note?.body ?? "");
+    // Only reload the text when the open note changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId]);
 
   const hide = state?.account.hide_balances ?? false;
   const windowQuery = range ? `from=${Math.round(range.from)}&to=${Math.round(range.to)}` : `period=${period}`;
@@ -519,6 +567,7 @@ export function App() {
               setSymbol(null);
             }}
           >
+            <SectionIcon name={item.id} />
             {item.label}
           </button>
         ))}
@@ -939,6 +988,86 @@ export function App() {
               ))}
             </div>
             {visibleTx.length === 0 ? <div className="empty">Ingen transaksjoner i perioden.</div> : null}
+          </section>
+        ) : null}
+
+        {!symbol && view === "notater" ? (
+          <section className={noteMenu ? "notes-shell creating" : "notes-shell"}>
+            <aside className="notes-side">
+              <button className="text-btn" onClick={() => { setNoteName(""); setNoteMenu(true); }}>
+                Lag ny notat
+              </button>
+              <div className="notes-list">
+                {notes.map((note) => (
+                  <button
+                    key={note.id}
+                    className={note.id === noteId ? "note-link active" : "note-link"}
+                    aria-current={note.id === noteId ? "true" : undefined}
+                    onClick={() => setNoteId(note.id)}
+                  >
+                    {note.title}
+                  </button>
+                ))}
+              </div>
+            </aside>
+            <div className="notes-main">
+              {noteId ? (
+                <>
+                  <h2>{notes.find((note) => note.id === noteId)?.title}</h2>
+                  <textarea
+                    value={noteBody}
+                    aria-label="Notat"
+                    onChange={(event) => setNoteBody(event.target.value)}
+                    onBlur={() => {
+                      if (!noteId) return;
+                      api<{ notes: Note[] }>("/api/notes", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "save", id: noteId, body: noteBody }),
+                      })
+                        .then((data) => setNotes(data.notes))
+                        .catch(() => undefined);
+                    }}
+                  />
+                </>
+              ) : (
+                <p className="empty">Ingen notater ennå.</p>
+              )}
+            </div>
+            {noteMenu ? (
+              <div className="note-scrim">
+                <form
+                  className="note-menu"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const data = await api<{ note: Note; notes: Note[] }>("/api/notes", {
+                      method: "POST",
+                      body: JSON.stringify({ action: "create", title: noteName }),
+                    });
+                    setNotes(data.notes);
+                    setNoteId(data.note.id);
+                    setNoteBody("");
+                    setNoteMenu(false);
+                    setNoteName("");
+                  }}
+                >
+                  <input
+                    value={noteName}
+                    onChange={(event) => setNoteName(event.target.value)}
+                    placeholder="gi navn"
+                    aria-label="gi navn"
+                    autoFocus
+                  />
+                  <div className="note-menu-actions">
+                    <button className="solid-btn" type="submit">
+                      {noteName.trim() ? "opprett" : "opprett uten navn"}
+                    </button>
+                    <button className="text-btn" type="button" onClick={() => { setNoteMenu(false); setNoteName(""); }}>
+                      lukk
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -1400,6 +1529,7 @@ function Instrument({
       <nav className="sections inner" aria-label="Aksjeseksjoner">
         {STOCK_TABS.map((item) => (
           <button key={item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>
+            <SectionIcon name={item.id} />
             {item.label}
           </button>
         ))}
