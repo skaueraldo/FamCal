@@ -12,3 +12,7 @@ public/index.html
 public/version.json
 .vercel
 .env*
+beholdning/node_modules
+beholdning/.next
+beholdning/.pglite
+beholdning/out

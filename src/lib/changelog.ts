@@ -10,6 +10,39 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-29",
+    items: [
+      {
+        en: "Each Beholdning section has a small icon beside its name.",
+        no: "Hver seksjon i Beholdning har et lite ikon ved navnet.",
+      },
+      {
+        en: "Beholdning has a notes section with saved notes on the left and a small name box when you create one.",
+        no: "Beholdning har en notatseksjon med lagrede notater til venstre og en liten navneboks når du lager et nytt.",
+      },
+      {
+        en: "Beholdning shows world news beside stock news, sorts both by relevance to the shares you own, and saves assistant chats.",
+        no: "Beholdning viser verdensnyheter ved siden av aksjenyheter, sorterer begge etter relevans for aksjene du eier, og lagrer samtalene med assistenten.",
+      },
+      {
+        en: "Beholdning can sort news by relevance to the share price and outlook, and a quiet Ask assistant button opens a new chat from any item.",
+        no: "Beholdning kan sortere nyheter etter relevans for kursen og fremtiden, og en liten Spør assistent-knapp åpner en ny samtale fra hva som helst.",
+      },
+      {
+        en: "Beholdning saves the holdings, cash, purchase prices, and purchase dates, and transactions open on those purchases.",
+        no: "Beholdning lagrer beholdning, kontanter, kjøpskurser og kjøpsdatoer, og transaksjonene åpner på disse kjøpene.",
+      },
+      {
+        en: "Beholdning shows when each stock was bought, and Maks starts at the first purchase.",
+        no: "Beholdning viser når hver aksje ble kjøpt, og Maks starter ved første kjøp.",
+      },
+      {
+        en: "Beholdning shows company logos, news, and stock pages with charts you can drag across dates.",
+        no: "Beholdning viser selskapslogoer, nyheter og aksjesider med grafer du kan dra over datoer.",
+      },
+    ],
+  },
+  {
     date: "2026-11-25",
     items: [
       {
