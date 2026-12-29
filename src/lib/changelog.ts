@@ -13,6 +13,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     items: [
       {
+        en: "Beholdning saves the holdings, cash, purchase prices, and purchase dates, and transactions open on those purchases.",
+        no: "Beholdning lagrer beholdning, kontanter, kjøpskurser og kjøpsdatoer, og transaksjonene åpner på disse kjøpene.",
+      },
+      {
         en: "Beholdning shows when each stock was bought, and Maks starts at the first purchase.",
         no: "Beholdning viser når hver aksje ble kjøpt, og Maks starter ved første kjøp.",
       },

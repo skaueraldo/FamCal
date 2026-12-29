@@ -219,6 +219,7 @@ export function App() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<{ symbol: string; name: string; exchange: string }[]>([]);
   const [period, setPeriod] = useState<Period>("1m");
+  const [txPeriod, setTxPeriod] = useState<Period>("max");
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
   const [history, setHistory] = useState<{ portfolio: Point[]; index: Point[] }>({ portfolio: [], index: [] });
   const [brush, setBrush] = useState<Point[]>([]);
@@ -378,13 +379,13 @@ export function App() {
 
   const visibleTx = useMemo(() => {
     if (!state) return [];
-    const start = range?.from ?? periodStart(period, since);
-    const end = range?.to ?? Date.now() + 60_000;
+    const start = periodStart(txPeriod, since);
+    const end = Date.now() + 60_000;
     return state.transactions.filter((tx) => {
       const t = new Date(tx.created_at).getTime();
       return t >= start && t <= end;
     });
-  }, [state, period, range, since]);
+  }, [state, txPeriod, since]);
 
   if (!state) {
     return (
@@ -732,7 +733,7 @@ export function App() {
           <section className="panel">
             <div className="panel-h">
               <h2>Transaksjoner</h2>
-              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+              <PeriodBar period={txPeriod} custom={false} onPeriod={setTxPeriod} />
             </div>
             <div className="desk-table">
               <table>

@@ -85,7 +85,7 @@ export async function ensureAccount(owner: string): Promise<Account> {
       await replaceSampleIfUntouched(owner);
       return ensureAccount(owner);
     }
-    if (account.seed_version < 4) {
+    if (account.seed_version < 5) {
       await applyPurchaseDates(owner);
       return ensureAccount(owner);
     }
@@ -117,20 +117,26 @@ async function applyPurchaseDates(owner: string): Promise<void> {
       "update holdings set bought_on = $3 where owner = $1 and symbol = $2",
       [owner, holding.symbol, holding.boughtOn],
     );
+    await sql(
+      `update transactions
+       set created_at = $4
+       where owner = $1 and symbol = $2 and kind = 'open' and quantity = $3`,
+      [owner, holding.symbol, holding.quantity, `${holding.boughtOn}T12:00:00+01:00`],
+    );
   }
-  await sql("update accounts set seed_version = 4 where owner = $1", [owner]);
+  await sql("update accounts set seed_version = 5 where owner = $1", [owner]);
 }
 
 async function seedUserPortfolio(owner: string): Promise<void> {
-  await sql("update accounts set cash = $2, seeded = false, seed_version = 4 where owner = $1", [owner, 4871]);
+  await sql("update accounts set cash = $2, seeded = false, seed_version = 5 where owner = $1", [owner, 4871]);
   for (const h of USER_HOLDINGS) {
     await sql(
       "insert into holdings (owner, symbol, name, quantity, gav, bought_on) values ($1, $2, $3, $4, $5, $6)",
       [owner, h.symbol, h.name, h.quantity, h.gav, h.boughtOn],
     );
     await sql(
-      "insert into transactions (id, owner, kind, symbol, name, quantity, price, amount) values ($1,$2,'open',$3,$4,$5,$6,$7)",
-      [newId(), owner, h.symbol, h.name, h.quantity, h.gav, 0],
+      "insert into transactions (id, owner, kind, symbol, name, quantity, price, amount, created_at) values ($1,$2,'open',$3,$4,$5,$6,$7,$8)",
+      [newId(), owner, h.symbol, h.name, h.quantity, h.gav, 0, `${h.boughtOn}T12:00:00+01:00`],
     );
   }
   const id = newId();
