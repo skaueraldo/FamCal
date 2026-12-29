@@ -129,6 +129,30 @@ const NAV: { id: View; label: string }[] = [
   { id: "assistent", label: "Assistent" },
 ];
 
+function SectionIcon({ name }: { name: string }) {
+  const paths: Record<string, string> = {
+    oversikt: "M3 3h5v5H3zm7 0h5v5h-5zM3 10h5v5H3zm7 0h5v5h-5z",
+    beholdning: "M3 6h12v9H3zm2-2h8v2H5z",
+    lister: "M4 4h2v2H4zm4 0h8v2H8zM4 8h2v2H4zm4 0h8v2H8zM4 12h2v2H4zm4 0h8v2H8z",
+    nyheter: "M3 4h12v11H3zm2 2v2h8V6zm0 4v1h8v-1zm0 3v1h5v-1z",
+    notater: "M5 3h8l2 2v11H5zm2 4h6v1H7zm0 3h6v1H7z",
+    utbytte: "M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2zm0 2v2m0 6v2M7 8h4",
+    transaksjoner: "M4 6h8l-2-2m2 2-2 2M14 12H6l2-2m-2 2 2 2",
+    fordeling: "M9 2v7h7A7 7 0 0 0 9 2zm-1 1.2A7 7 0 1 0 15.8 10H8z",
+    assistent: "M3 4h12v8H8l-3 3v-3H3z",
+    graf: "M3 14V8h2v6zm4 0V4h2v10zm4 0V6h2v8z",
+    dybde: "M3 4h5v2H3zm0 4h8v2H3zm0 4h4v2H3zm9-8h3v2h-3zm-2 4h5v2h-5zm2 4h3v2h-3z",
+    analytikere: "M9 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 15c0-3 2.2-5 5-5s5 2 5 5",
+    nokkel: "M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4z",
+  };
+  const stroke = name === "utbytte" || name === "transaksjoner" || name === "analytikere";
+  return (
+    <svg className="section-icon" viewBox="0 0 18 18" aria-hidden="true">
+      <path d={paths[name] ?? paths.oversikt} fill={stroke ? "none" : "currentColor"} stroke={stroke ? "currentColor" : "none"} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const STOCK_TABS: { id: StockTab; label: string }[] = [
   { id: "oversikt", label: "Oversikt" },
   { id: "graf", label: "Graf" },
@@ -543,6 +567,7 @@ export function App() {
               setSymbol(null);
             }}
           >
+            <SectionIcon name={item.id} />
             {item.label}
           </button>
         ))}
@@ -1504,6 +1529,7 @@ function Instrument({
       <nav className="sections inner" aria-label="Aksjeseksjoner">
         {STOCK_TABS.map((item) => (
           <button key={item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>
+            <SectionIcon name={item.id} />
             {item.label}
           </button>
         ))}
