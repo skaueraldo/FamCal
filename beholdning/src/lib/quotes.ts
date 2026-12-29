@@ -113,15 +113,34 @@ export async function getQuotes(symbols: string[]): Promise<Record<string, Quote
   return out;
 }
 
-const RANGE_MAP: Record<string, { range: string; interval: string }> = {
+export const RANGE_MAP: Record<string, { range: string; interval: string }> = {
   "1d": { range: "1d", interval: "5m" },
   "1w": { range: "5d", interval: "15m" },
   "1m": { range: "1mo", interval: "1d" },
   "3m": { range: "3mo", interval: "1d" },
+  "6m": { range: "6mo", interval: "1d" },
   ytd: { range: "ytd", interval: "1d" },
   "1y": { range: "1y", interval: "1d" },
+  "3y": { range: "5y", interval: "1d" },
   "5y": { range: "5y", interval: "1wk" },
+  "10y": { range: "10y", interval: "1wk" },
+  max: { range: "max", interval: "1wk" },
 };
+
+export function periodStart(period: string, now = Date.now()): number | null {
+  const day = 86_400_000;
+  if (period === "1d") return now - day;
+  if (period === "1w") return now - 7 * day;
+  if (period === "1m") return now - 31 * day;
+  if (period === "3m") return now - 93 * day;
+  if (period === "6m") return now - 186 * day;
+  if (period === "ytd") return Date.UTC(new Date(now).getUTCFullYear(), 0, 1);
+  if (period === "1y") return now - 366 * day;
+  if (period === "3y") return now - 3 * 366 * day;
+  if (period === "5y") return now - 5 * 366 * day;
+  if (period === "10y") return now - 10 * 366 * day;
+  return null;
+}
 
 export async function getChart(symbol: string, period: string): Promise<ChartPoint[]> {
   const spec = RANGE_MAP[period] ?? RANGE_MAP["1m"];
@@ -148,6 +167,35 @@ export async function getChart(symbol: string, period: string): Promise<ChartPoi
     if (typeof close === "number" && Number.isFinite(close)) {
       points.push({ t: stamps[i] * 1000, v: close });
     }
+  }
+  const sliced = period === "3y" ? points.filter((p) => p.t >= (periodStart("3y") ?? 0)) : points;
+  chartCache.set(key, { at: Date.now(), value: sliced });
+  return sliced;
+}
+
+export async function getChartBetween(symbol: string, from: number, to: number): Promise<ChartPoint[]> {
+  const span = to - from;
+  const interval = span <= 2 * 86_400_000 ? "5m" : span <= 10 * 86_400_000 ? "15m" : span <= 5 * 366 * 86_400_000 ? "1d" : "1wk";
+  const key = `${symbol}:between:${Math.floor(from / 60000)}:${Math.floor(to / 60000)}:${interval}`;
+  const cached = chartCache.get(key);
+  if (cached && Date.now() - cached.at < CHART_TTL) return cached.value;
+  const data = (await yahoo(
+    `/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${interval}&period1=${Math.floor(from / 1000)}&period2=${Math.floor(to / 1000)}`,
+  )) as {
+    chart?: {
+      result?: Array<{
+        timestamp?: number[];
+        indicators?: { quote?: Array<{ close?: Array<number | null> }> };
+      }>;
+    };
+  };
+  const result = data.chart?.result?.[0];
+  const stamps = result?.timestamp ?? [];
+  const closes = result?.indicators?.quote?.[0]?.close ?? [];
+  const points: ChartPoint[] = [];
+  for (let i = 0; i < stamps.length; i++) {
+    const close = closes[i];
+    if (typeof close === "number" && Number.isFinite(close)) points.push({ t: stamps[i] * 1000, v: close });
   }
   chartCache.set(key, { at: Date.now(), value: points });
   return points;

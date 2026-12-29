@@ -1,6 +1,6 @@
 import { sql } from "./db";
 import { newId } from "./ids";
-import { getChart, getQuote, getQuotes, type Quote } from "./quotes";
+import { getChart, getChartBetween, getQuote, getQuotes, type Quote } from "./quotes";
 
 export type HoldingRow = {
   symbol: string;
@@ -365,6 +365,35 @@ export async function portfolioHistory(owner: string, period: string) {
     return { points: [] as { t: number; v: number }[], cash: account.cash };
   }
   const charts = await Promise.all(holdings.map((h) => getChart(h.symbol, period).catch(() => [])));
+  const maps = charts.map((points) => {
+    const m = new Map<number, number>();
+    for (const p of points) m.set(p.t, p.v);
+    return m;
+  });
+  const stamps = [...new Set(charts.flatMap((c) => c.map((p) => p.t)))].sort((a, b) => a - b);
+  const last = holdings.map(() => 0);
+  const points: { t: number; v: number }[] = [];
+  for (const t of stamps) {
+    let value = account.cash;
+    let ready = true;
+    for (let i = 0; i < holdings.length; i++) {
+      const px = maps[i].get(t);
+      if (px != null) last[i] = px;
+      if (!last[i]) ready = false;
+      value += holdings[i].quantity * last[i];
+    }
+    if (ready) points.push({ t, v: value });
+  }
+  return { points, cash: account.cash };
+}
+
+export async function portfolioHistoryBetween(owner: string, from: number, to: number) {
+  const account = await ensureAccount(owner);
+  const holdings = await getHoldings(owner);
+  if (holdings.length === 0) {
+    return { points: [] as { t: number; v: number }[], cash: account.cash };
+  }
+  const charts = await Promise.all(holdings.map((h) => getChartBetween(h.symbol, from, to).catch(() => [])));
   const maps = charts.map((points) => {
     const m = new Map<number, number>();
     for (const p of points) m.set(p.t, p.v);

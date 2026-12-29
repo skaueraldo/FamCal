@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-29",
+    items: [
+      {
+        en: "Beholdning shows company logos, news, and stock pages with charts you can drag across dates.",
+        no: "Beholdning viser selskapslogoer, nyheter og aksjesider med grafer du kan dra over datoer.",
+      },
+    ],
+  },
+  {
     date: "2026-11-25",
     items: [
       {

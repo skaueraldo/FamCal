@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Chart } from "./Chart";
+import { Chart, RangeBrush, type Point } from "./Chart";
 import { money, pct, qty, signedMoney, tone, when } from "@/lib/format";
 
 type Quote = {
@@ -41,28 +41,96 @@ type State = {
   dividends: Record<string, number>;
   sample: boolean;
 };
+type NewsItem = {
+  id: string;
+  title: string;
+  publisher: string;
+  url: string;
+  published: number;
+  symbol: string;
+  name: string;
+};
+type Profile = {
+  quote: Quote;
+  chart: Point[];
+  news: NewsItem[];
+  book: {
+    levels: {
+      bidOrders: number | null;
+      bidShares: number | null;
+      bid: number | null;
+      ask: number | null;
+      askShares: number | null;
+      askOrders: number | null;
+    }[];
+    updated: string | null;
+    source: string;
+  };
+  analyst: {
+    recommendation: string | null;
+    analysts: number | null;
+    targetMean: number | null;
+    targetHigh: number | null;
+    targetLow: number | null;
+    trend: { period: string; strongBuy: number; buy: number; hold: number; sell: number; strongSell: number }[];
+  } | null;
+  keys: {
+    marketCap: number | null;
+    pe: number | null;
+    pb: number | null;
+    eps: number | null;
+    dividendYield: number | null;
+    dividendRate: number | null;
+    beta: number | null;
+    open: number | null;
+    previousClose: number | null;
+    earningsDate: string | null;
+    exDividendDate: string | null;
+    sector: string | null;
+    industry: string | null;
+    description: string | null;
+    website: string | null;
+    employees: number | null;
+    city: string | null;
+    country: string | null;
+  } | null;
+};
 
-type View = "oversikt" | "beholdning" | "lister" | "utbytte" | "assistent" | "transaksjoner" | "fordeling";
-type Period = "1d" | "1w" | "1m" | "3m" | "ytd" | "1y" | "5y";
+type View = "oversikt" | "beholdning" | "lister" | "nyheter" | "utbytte" | "transaksjoner" | "fordeling" | "assistent";
+type Period = "1d" | "1w" | "1m" | "3m" | "6m" | "ytd" | "1y" | "3y" | "5y" | "max";
+type StockTab = "oversikt" | "graf" | "dybde" | "nyheter" | "analytikere" | "nokkel";
 
 const PERIODS: { id: Period; label: string }[] = [
-  { id: "1d", label: "1 d" },
-  { id: "1w", label: "1 u" },
-  { id: "1m", label: "1 m" },
-  { id: "3m", label: "3 m" },
+  { id: "1d", label: "Dag" },
+  { id: "1w", label: "1 uke" },
+  { id: "1m", label: "1 mnd" },
+  { id: "3m", label: "3 mnd" },
+  { id: "6m", label: "6 mnd" },
   { id: "ytd", label: "I år" },
   { id: "1y", label: "1 år" },
+  { id: "3y", label: "3 år" },
   { id: "5y", label: "5 år" },
+  { id: "max", label: "Alt" },
 ];
 
-const NAV: { id: View; label: string; group: string }[] = [
-  { id: "oversikt", label: "Oversikt", group: "Min økonomi" },
-  { id: "beholdning", label: "Beholdning", group: "Min økonomi" },
-  { id: "transaksjoner", label: "Transaksjoner", group: "Min økonomi" },
-  { id: "fordeling", label: "Fordeling", group: "Min økonomi" },
-  { id: "utbytte", label: "Utbytte", group: "Min økonomi" },
-  { id: "lister", label: "Mine lister", group: "Overvåkning" },
-  { id: "assistent", label: "Assistent", group: "Overvåkning" },
+const NAV: { id: View; label: string }[] = [
+  { id: "oversikt", label: "Oversikt" },
+  { id: "beholdning", label: "Beholdning" },
+  { id: "lister", label: "Lister" },
+  { id: "nyheter", label: "Nyheter" },
+  { id: "utbytte", label: "Utbytte" },
+  { id: "transaksjoner", label: "Transaksjoner" },
+  { id: "fordeling", label: "Fordeling" },
+  { id: "assistent", label: "Assistent" },
+];
+
+const STOCK_TABS: { id: StockTab; label: string }[] = [
+  { id: "oversikt", label: "Oversikt" },
+  { id: "graf", label: "Graf" },
+  { id: "dybde", label: "Ordredybde" },
+  { id: "nyheter", label: "Nyheter" },
+  { id: "analytikere", label: "Analytikere" },
+  { id: "nokkel", label: "Nøkkeltall" },
 ];
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -75,31 +143,81 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+function periodStart(period: Period): number {
+  const now = Date.now();
+  const day = 86_400_000;
+  if (period === "1d") return now - day;
+  if (period === "1w") return now - 7 * day;
+  if (period === "1m") return now - 31 * day;
+  if (period === "3m") return now - 93 * day;
+  if (period === "6m") return now - 186 * day;
+  if (period === "ytd") return new Date(new Date().getFullYear(), 0, 1).getTime();
+  if (period === "1y") return now - 366 * day;
+  if (period === "3y") return now - 3 * 366 * day;
+  if (period === "5y") return now - 5 * 366 * day;
+  return 0;
+}
+
+function Logo({ symbol, name }: { symbol: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="logo fallback">{name.slice(0, 1)}</span>;
+  return (
+    <img
+      className="logo"
+      src={`/api/logo?symbol=${encodeURIComponent(symbol)}`}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function PeriodBar({
+  period,
+  custom,
+  onPeriod,
+}: {
+  period: Period;
+  custom: boolean;
+  onPeriod: (period: Period) => void;
+}) {
+  return (
+    <div className="periods">
+      {PERIODS.map((item) => (
+        <button key={item.id} aria-pressed={!custom && period === item.id} onClick={() => onPeriod(item.id)}>
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function App() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [view, setView] = useState<View>("oversikt");
   const [symbol, setSymbol] = useState<string | null>(null);
+  const [stockTab, setStockTab] = useState<StockTab>("oversikt");
   const [state, setState] = useState<State | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<{ symbol: string; name: string; exchange: string }[]>([]);
   const [period, setPeriod] = useState<Period>("1m");
-  const [history, setHistory] = useState<{ portfolio: { t: number; v: number }[]; index: { t: number; v: number }[] }>({
-    portfolio: [],
-    index: [],
-  });
-  const [instrument, setInstrument] = useState<{ quote: Quote; chart: { t: number; v: number }[] } | null>(null);
+  const [range, setRange] = useState<{ from: number; to: number } | null>(null);
+  const [history, setHistory] = useState<{ portfolio: Point[]; index: Point[] }>({ portfolio: [], index: [] });
+  const [brush, setBrush] = useState<Point[]>([]);
+  const [returns, setReturns] = useState<Record<string, number>>({});
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [instrument, setInstrument] = useState<{ quote: Quote; chart: Point[] } | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [listId, setListId] = useState<string | null>(null);
   const [chat, setChat] = useState<{ role: "you" | "app"; text: string }[]>([
     { role: "app", text: "Fortell meg hva som har endret seg. For eksempel «kjøpte 2 Kitron til 98», «utbytte Storebrand 120 kr» eller «tilgjengelig 4871»." },
   ]);
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
-  const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string; side?: "buy" | "sell" }>(
-    null,
-  );
+  const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
 
   const hide = state?.account.hide_balances ?? false;
+  const windowQuery = range ? `from=${Math.round(range.from)}&to=${Math.round(range.to)}` : `period=${period}`;
 
   const load = useCallback(async () => {
     const data = await api<State>("/api/state");
@@ -139,23 +257,46 @@ export function App() {
   }, [query]);
 
   useEffect(() => {
-    if (view !== "oversikt" || symbol) return;
-    api<{ portfolio: { t: number; v: number }[]; index: { t: number; v: number }[] }>(`/api/history?period=${period}`)
+    api<{ portfolio: Point[]; index: Point[] }>(`/api/history?${windowQuery}`)
       .then(setHistory)
       .catch(() => setHistory({ portfolio: [], index: [] }));
-  }, [view, symbol, period, state?.holdings.length]);
+    api<{ returns: Record<string, number> }>(`/api/returns?${windowQuery}`)
+      .then((data) => setReturns(data.returns))
+      .catch(() => setReturns({}));
+    api<{ items: NewsItem[] }>(`/api/news?${windowQuery}`)
+      .then((data) => setNews(data.items))
+      .catch(() => setNews([]));
+  }, [windowQuery, state?.holdings.length]);
+
+  useEffect(() => {
+    api<{ portfolio: Point[] }>("/api/history?period=max")
+      .then((data) => setBrush(data.portfolio))
+      .catch(() => setBrush([]));
+  }, [state?.holdings.length]);
 
   useEffect(() => {
     if (!symbol) {
       setInstrument(null);
+      setProfile(null);
       return;
     }
-    api<{ quote: Quote; chart: { t: number; v: number }[] }>(
-      `/api/instrument?symbol=${encodeURIComponent(symbol)}&period=${period}`,
-    )
+    api<{ quote: Quote; chart: Point[] }>(`/api/instrument?symbol=${encodeURIComponent(symbol)}&${windowQuery}`)
       .then(setInstrument)
       .catch((err: Error) => setError(err.message));
-  }, [symbol, period]);
+    api<Profile>(`/api/profile?symbol=${encodeURIComponent(symbol)}`)
+      .then(setProfile)
+      .catch(() => setProfile(null));
+  }, [symbol, windowQuery]);
+
+  useEffect(() => {
+    if (!symbol || stockTab !== "dybde") return;
+    const timer = window.setInterval(() => {
+      api<Profile>(`/api/profile?symbol=${encodeURIComponent(symbol)}`)
+        .then(setProfile)
+        .catch(() => undefined);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [symbol, stockTab]);
 
   const rows = useMemo(() => {
     if (!state) return [];
@@ -175,33 +316,53 @@ export function App() {
         pnlPct: cost ? (pnl / cost) * 100 : 0,
         day: q ? h.quantity * q.change : 0,
         dayPct: q?.changePercent ?? 0,
+        periodPct: returns[h.symbol] ?? null,
         dividend: state.dividends?.[h.symbol] ?? 0,
       };
     });
-  }, [state]);
+  }, [state, returns]);
 
   const marketValue = rows.reduce((sum, r) => sum + r.marketValue, 0);
   const equity = marketValue + (state?.account.cash ?? 0);
   const day = rows.reduce((sum, r) => sum + r.day, 0);
   const dayPct = equity - day ? (day / (equity - day)) * 100 : 0;
   const index = state?.quotes["OSEBX.OL"];
+  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period) || (brush[0]?.t ?? 0));
+  const brushTo = range?.to ?? (brush[brush.length - 1]?.t ?? Date.now());
 
   function openSymbol(next: string) {
     setSymbol(next);
+    setStockTab("oversikt");
     setQuery("");
     setHits([]);
-    setPeriod("1m");
+  }
+
+  function choosePeriod(next: Period) {
+    setPeriod(next);
+    setRange(null);
   }
 
   async function refresh() {
     await load();
-    if (symbol) {
-      const data = await api<{ quote: Quote; chart: { t: number; v: number }[] }>(
-        `/api/instrument?symbol=${encodeURIComponent(symbol)}&period=${period}`,
-      );
-      setInstrument(data);
-    }
   }
+
+  const visibleNews = useMemo(() => {
+    if (!symbol) return news;
+    if (!profile) return [];
+    const start = range?.from ?? periodStart(period);
+    const end = range?.to ?? Date.now() + 60_000;
+    return profile.news.filter((item) => item.published >= start && item.published <= end);
+  }, [symbol, profile, news, period, range]);
+
+  const visibleTx = useMemo(() => {
+    if (!state) return [];
+    const start = range?.from ?? periodStart(period);
+    const end = range?.to ?? Date.now() + 60_000;
+    return state.transactions.filter((tx) => {
+      const t = new Date(tx.created_at).getTime();
+      return t >= start && t <= end;
+    });
+  }, [state, period, range]);
 
   if (!state) {
     return (
@@ -217,15 +378,20 @@ export function App() {
   }
 
   const holding = symbol ? rows.find((r) => r.symbol === symbol) : undefined;
-  const watched = symbol
-    ? state.watchlists.some((list) => list.items.some((item) => item.symbol === symbol))
-    : false;
+  const watched = symbol ? state.watchlists.some((list) => list.items.some((item) => item.symbol === symbol)) : false;
   const activeList = state.watchlists.find((list) => list.id === listId) ?? state.watchlists[0];
+  const quote = instrument?.quote ?? profile?.quote;
 
   return (
     <div className="app">
       <header className="top">
-        <button className="brand" style={{ border: 0, background: "transparent", padding: 0 }} onClick={() => { setView("oversikt"); setSymbol(null); }}>
+        <button
+          className="brand"
+          onClick={() => {
+            setView("oversikt");
+            setSymbol(null);
+          }}
+        >
           <span className="mark">B</span> Beholdning
         </button>
         <div className="search">
@@ -233,13 +399,14 @@ export function App() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Søk etter aksje, fond eller indeks"
+            placeholder="Søk etter aksje"
             aria-label="Søk"
           />
           {hits.length > 0 ? (
             <div className="hits">
               {hits.map((hit) => (
                 <button key={hit.symbol} className="hit" onClick={() => openSymbol(hit.symbol)}>
+                  <Logo symbol={hit.symbol} name={hit.name} />
                   <span>
                     <strong>{hit.name}</strong>
                     <br />
@@ -254,376 +421,298 @@ export function App() {
         </div>
         <div className="top-actions">
           <div className="account-chip">{state.account.name}</div>
-          <button className="icon-btn" onClick={() => api("/api/account", { method: "POST", body: JSON.stringify({ hide: !hide }) }).then(load)} title="Skjul beløp">
-            {hide ? "Vis" : "Skjul"}
+          <button className="text-btn" onClick={() => api("/api/account", { method: "POST", body: JSON.stringify({ hide: !hide }) }).then(load)}>
+            {hide ? "Vis beløp" : "Skjul beløp"}
           </button>
-          <button className="icon-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")} title="Tema">
+          <button className="text-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
             {theme === "light" ? "Mørk" : "Lys"}
           </button>
         </div>
       </header>
 
-      <div className="shell">
-        <nav className="nav">
-          {["Min økonomi", "Overvåkning"].map((group) => (
-            <div key={group}>
-              <h2>{group.toUpperCase()}</h2>
-              {NAV.filter((item) => item.group === group).map((item) => (
-                <button
-                  key={item.id}
-                  aria-current={view === item.id && !symbol ? "page" : undefined}
-                  onClick={() => {
-                    setView(item.id);
-                    setSymbol(null);
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
+      <nav className="sections" aria-label="Seksjoner">
+        {NAV.map((item) => (
+          <button
+            key={item.id}
+            aria-current={view === item.id && !symbol ? "page" : undefined}
+            onClick={() => {
+              setView(item.id);
+              setSymbol(null);
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
 
-        <main className="main">
-          {error ? <p className="error">{error}</p> : null}
-          <div className="sample">
-            Beholdningen følger tallene du har lagt inn. Avkastningen oppdateres med siste kurs mens appen er åpen.
-          </div>
+      <main className="main">
+        {error ? <p className="error">{error}</p> : null}
 
-          {symbol && instrument ? (
-            <Instrument
-              quote={instrument.quote}
-              chart={instrument.chart}
-              period={period}
-              setPeriod={setPeriod}
-              holding={holding}
-              hide={hide}
-              watched={watched}
-              lists={state.watchlists}
-              onBack={() => setSymbol(null)}
-              onBuy={() => setDialog({ type: "trade", side: "buy", symbol, name: instrument.quote.name })}
-              onSell={() => setDialog({ type: "trade", side: "sell", symbol, name: instrument.quote.name })}
-              onWatch={async (id) => {
-                await api("/api/watch", {
-                  method: "POST",
-                  body: JSON.stringify({ action: "add", listId: id, symbol, name: instrument.quote.name }),
-                });
-                await refresh();
-              }}
-              onUnwatch={async () => {
-                for (const list of state.watchlists) {
-                  if (list.items.some((item) => item.symbol === symbol)) {
-                    await api("/api/watch", {
-                      method: "POST",
-                      body: JSON.stringify({ action: "remove", listId: list.id, symbol }),
-                    });
-                  }
+        {symbol && quote ? (
+          <Instrument
+            quote={quote}
+            chart={instrument?.chart ?? []}
+            brush={profile?.chart ?? []}
+            profile={profile}
+            tab={stockTab}
+            setTab={setStockTab}
+            period={period}
+            custom={Boolean(range)}
+            range={range}
+            onPeriod={choosePeriod}
+            onRange={(from, to) => setRange({ from, to })}
+            news={visibleNews}
+            holding={holding}
+            hide={hide}
+            watched={watched}
+            lists={state.watchlists}
+            periodPct={returns[symbol] ?? null}
+            onBack={() => setSymbol(null)}
+            onWatch={async (id) => {
+              await api("/api/watch", {
+                method: "POST",
+                body: JSON.stringify({ action: "add", listId: id, symbol, name: quote.name }),
+              });
+              await refresh();
+            }}
+            onUnwatch={async () => {
+              for (const list of state.watchlists) {
+                if (list.items.some((item) => item.symbol === symbol)) {
+                  await api("/api/watch", {
+                    method: "POST",
+                    body: JSON.stringify({ action: "remove", listId: list.id, symbol }),
+                  });
                 }
-                await refresh();
-              }}
-            />
-          ) : null}
+              }
+              await refresh();
+            }}
+          />
+        ) : null}
 
-          {!symbol && view === "oversikt" ? (
-            <>
-              <section className="hero">
-                <div>
-                  <p className="kicker">Egenkapital (NOK)</p>
-                  <p className="equity">
-                    {money(equity, hide)}
-                    <span>kr</span>
-                  </p>
-                  <p className={`delta ${tone(day)}`}>
-                    I dag {pct(dayPct)} ({signedMoney(day, hide)} kr)
-                  </p>
-                  {index ? (
-                    <p className="muted">
-                      Hovedindeksen {pct(index.changePercent)}
-                      {dayPct >= index.changePercent ? " · Du ligger foran indeksen i dag" : " · Indeksen ligger foran i dag"}
-                    </p>
-                  ) : null}
+        {!symbol && view === "oversikt" ? (
+          <>
+            <section className="hero">
+              <div>
+                <p className="kicker">Egenkapital</p>
+                <p className="equity">
+                  {money(equity, hide)}
+                  <span>NOK</span>
+                </p>
+                <p className={`delta ${tone(day)}`}>
+                  I dag {pct(dayPct)} ({signedMoney(day, hide)})
+                </p>
+                {index ? <p className="muted">Hovedindeksen {pct(index.changePercent)}</p> : null}
+              </div>
+              <div className="stats">
+                <div className="stat">
+                  <span>Markedsverdi</span>
+                  <strong>{money(marketValue, hide)}</strong>
                 </div>
-                <div className="stats">
-                  <div className="stat">
-                    <span>Markedsverdi</span>
-                    <strong>{money(marketValue, hide)} kr</strong>
-                  </div>
-                  <div className="stat">
-                    <span>Tilgjengelig for handel</span>
-                    <strong>{money(state.account.cash, hide)} kr</strong>
-                  </div>
-                  <div className="stat">
-                    <span>Urealisert avkastning</span>
-                    <strong className={tone(rows.reduce((s, r) => s + r.pnl, 0))}>
-                      {signedMoney(rows.reduce((s, r) => s + r.pnl, 0), hide)} kr
-                    </strong>
-                  </div>
-                  <div className="stat">
-                    <span>Mottatt utbytte</span>
-                    <strong>{money(rows.reduce((s, r) => s + r.dividend, 0), hide)} kr</strong>
-                  </div>
-                  <div className="row-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
-                    <button className="pill ghost" onClick={() => setDialog({ type: "cash", side: "buy" })}>
-                      Innskudd
-                    </button>
-                    <button className="pill ghost" onClick={() => setDialog({ type: "holding" })}>
-                      Registrer beholdning
-                    </button>
-                  </div>
+                <div className="stat">
+                  <span>Tilgjengelig</span>
+                  <strong>{money(state.account.cash, hide)}</strong>
                 </div>
-              </section>
+                <div className="stat">
+                  <span>Urealisert</span>
+                  <strong className={tone(rows.reduce((s, r) => s + r.pnl, 0))}>{signedMoney(rows.reduce((s, r) => s + r.pnl, 0), hide)}</strong>
+                </div>
+                <div className="stat">
+                  <span>Utbytte</span>
+                  <strong>{money(rows.reduce((s, r) => s + r.dividend, 0), hide)}</strong>
+                </div>
+                <div className="row-actions">
+                  <button className="text-btn" onClick={() => setDialog({ type: "cash" })}>
+                    Innskudd
+                  </button>
+                  <button className="text-btn" onClick={() => setDialog({ type: "holding" })}>
+                    Registrer beholdning
+                  </button>
+                </div>
+              </div>
+            </section>
 
+            <section className="panel">
+              <div className="panel-h">
+                <h2>Utvikling</h2>
+                <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+              </div>
+              <button className="chart-hit" onClick={() => setView("beholdning")}>
+                <Chart points={history.portfolio} compare={normalizeCompare(history.portfolio, history.index)} />
+              </button>
+              <div className="panel-b">
+                <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
+                <p className="muted">Porteføljen mot Hovedindeksen. Dra i feltet under grafen for å velge datoer.</p>
+              </div>
+            </section>
+
+            <div className="split">
               <section className="panel">
                 <div className="panel-h">
-                  <h2>Utvikling</h2>
-                  <div className="periods">
-                    {PERIODS.map((p) => (
-                      <button key={p.id} aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
+                  <h2>Beholdning</h2>
+                  <button className="text-btn" onClick={() => setView("beholdning")}>
+                    Vis alle
+                  </button>
                 </div>
-                <div className="panel-b">
-                  <Chart points={history.portfolio} compare={normalizeCompare(history.portfolio, history.index)} />
-                  <p className="muted">Turkis/rosa: porteføljen med dagens beholdning. Grå: Hovedindeksen.</p>
-                </div>
+                <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} />
               </section>
-
-              <div className="split">
-                <section className="panel">
-                  <div className="panel-h">
-                    <h2>Beholdning</h2>
-                    <button className="pill ghost" onClick={() => setView("beholdning")}>
-                      Vis alle
-                    </button>
-                  </div>
-                  <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} compact />
-                </section>
-                <section className="panel">
+              <section className="panel">
                 <div className="panel-h">
-                  <h2>Mine lister</h2>
-                  <button className="pill ghost" onClick={() => setView("lister")}>
-                    Åpne
+                  <h2>Nyheter</h2>
+                  <button className="text-btn" onClick={() => setView("nyheter")}>
+                    Alle
                   </button>
                 </div>
-                <WatchTable
-                  items={(state.watchlists.find((list) => list.name === "Mine aksjer") ?? state.watchlists[0])?.items ?? []}
-                  quotes={state.quotes}
-                  onOpen={openSymbol}
-                />
-                </section>
-              </div>
-            </>
-          ) : null}
+                <NewsList items={news.slice(0, 6)} onOpen={openSymbol} />
+              </section>
+            </div>
+          </>
+        ) : null}
 
-          {!symbol && view === "beholdning" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Beholdning</h2>
-                <div className="row-actions">
-                  <button className="pill ghost" onClick={() => setDialog({ type: "holding" })}>
-                    Registrer
-                  </button>
-                  <button className="pill buy" onClick={() => setDialog({ type: "trade", side: "buy" })}>
-                    Kjøp
-                  </button>
-                </div>
-              </div>
-              <HoldingsTable
-                rows={rows}
-                hide={hide}
-                onOpen={openSymbol}
-                onBuy={(s, name) => setDialog({ type: "trade", side: "buy", symbol: s, name })}
-                onSell={(s, name) => setDialog({ type: "trade", side: "sell", symbol: s, name })}
-              />
-            </section>
-          ) : null}
+        {!symbol && view === "beholdning" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Beholdning</h2>
+              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+            </div>
+            <div className="panel-b">
+              <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
+            </div>
+            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} detailed />
+            <div className="panel-b">
+              <button className="text-btn" onClick={() => setDialog({ type: "holding" })}>
+                Registrer beholdning
+              </button>
+            </div>
+          </section>
+        ) : null}
 
-          {!symbol && view === "lister" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Mine lister</h2>
-                <button className="pill ghost" onClick={() => setDialog({ type: "list" })}>
-                  Ny liste
-                </button>
+        {!symbol && view === "nyheter" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Nyheter</h2>
+              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+            </div>
+            <div className="panel-b">
+              <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
+            </div>
+            <NewsList items={news} onOpen={openSymbol} />
+          </section>
+        ) : null}
+
+        {!symbol && view === "lister" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Lister</h2>
+              <button className="text-btn" onClick={() => setDialog({ type: "list" })}>
+                Ny liste
+              </button>
+            </div>
+            <div className="panel-b">
+              <div className="tabs">
+                {state.watchlists.map((list) => (
+                  <button key={list.id} aria-pressed={activeList?.id === list.id} onClick={() => setListId(list.id)}>
+                    {list.name}
+                  </button>
+                ))}
               </div>
-              <div className="panel-b">
-                <div className="tabs">
-                  {state.watchlists.map((list) => (
-                    <button key={list.id} aria-pressed={activeList?.id === list.id} onClick={() => setListId(list.id)}>
-                      {list.name}
+              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+              {activeList ? (
+                <>
+                  <div className="row-actions start">
+                    <button className="text-btn" onClick={() => setDialog({ type: "watch", name: activeList.id })}>
+                      Legg til aksje
                     </button>
-                  ))}
-                </div>
-                {activeList ? (
-                  <>
-                    <div className="row-actions" style={{ justifyContent: "flex-start", marginBottom: 10 }}>
-                      <button className="pill ghost" onClick={() => setDialog({ type: "watch", name: activeList.id })}>
-                        Legg til aksje
-                      </button>
-                      <button
-                        className="pill ghost"
-                        onClick={() => setDialog({ type: "rename", name: activeList.name, symbol: activeList.id })}
-                      >
-                        Gi nytt navn
-                      </button>
-                      <button
-                        className="pill ghost"
-                        onClick={async () => {
-                          await api("/api/watch", {
-                            method: "POST",
-                            body: JSON.stringify({ action: "delete", listId: activeList.id }),
-                          });
-                          setListId(null);
-                          await load();
-                        }}
-                      >
-                        Slett liste
-                      </button>
-                    </div>
-                    <WatchTable
-                      items={activeList.items}
-                      quotes={state.quotes}
-                      onOpen={openSymbol}
-                      onRemove={async (s) => {
-                        await api("/api/watch", {
-                          method: "POST",
-                          body: JSON.stringify({ action: "remove", listId: activeList.id, symbol: s }),
-                        });
+                    <button className="text-btn" onClick={() => setDialog({ type: "rename", name: activeList.name, symbol: activeList.id })}>
+                      Gi nytt navn
+                    </button>
+                    <button
+                      className="text-btn"
+                      onClick={async () => {
+                        await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "delete", listId: activeList.id }) });
+                        setListId(null);
                         await load();
                       }}
-                    />
-                  </>
-                ) : (
-                  <div className="empty">Ingen lister ennå. Lag en følgeliste for aksjene du vil følge med på.</div>
-                )}
-              </div>
-            </section>
-          ) : null}
-
-          {!symbol && view === "utbytte" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Utbytte</h2>
-                <button className="pill ghost" onClick={() => setDialog({ type: "dividend" })}>
-                  Registrer utbytte
-                </button>
-              </div>
-              <div className="phone-cards">
-                {rows.map((row) => (
-                  <button key={row.symbol} className="stock-card" onClick={() => openSymbol(row.symbol)}>
-                    <span className="stock-card-top">
-                      <span>
-                        <strong>{row.name}</strong>
-                        <small>{row.symbol}</small>
-                      </span>
-                      <span>{money(row.dividend, hide)} kr</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="desk-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Navn</th>
-                      <th>Mottatt utbytte</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.symbol} onClick={() => openSymbol(row.symbol)}>
-                        <td>
-                          <div className="namecell">
-                            <strong>{row.name}</strong>
-                            <small>{row.symbol}</small>
-                          </div>
-                        </td>
-                        <td>{money(row.dividend, hide)} kr</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {state.transactions.filter((tx) => tx.kind === "dividend").length === 0 ? (
-                <div className="empty">Ingen utbytter registrert ennå. Legg inn beløpet når det kommer inn på kontoen.</div>
-              ) : null}
-            </section>
-          ) : null}
-
-          {!symbol && view === "assistent" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Assistent</h2>
-              </div>
-              <div className="panel-b chat">
-                {chat.map((line, index) => (
-                  <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
-                    {line.text}
-                  </p>
-                ))}
-                <form
-                  className="chat-form"
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    const message = draft.trim();
-                    if (!message || chatBusy) return;
-                    setDraft("");
-                    setChat((lines) => [...lines, { role: "you", text: message }]);
-                    setChatBusy(true);
-                    try {
-                      const data = await api<{ reply: string }>("/api/assistant", {
-                        method: "POST",
-                        body: JSON.stringify({ message }),
-                      });
-                      setChat((lines) => [...lines, { role: "app", text: data.reply }]);
+                    >
+                      Slett liste
+                    </button>
+                  </div>
+                  <WatchTable
+                    items={activeList.items}
+                    quotes={state.quotes}
+                    returns={returns}
+                    onOpen={openSymbol}
+                    onRemove={async (s) => {
+                      await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "remove", listId: activeList.id, symbol: s }) });
                       await load();
-                    } catch (err) {
-                      setChat((lines) => [
-                        ...lines,
-                        { role: "app", text: err instanceof Error ? err.message : "Kunne ikke oppdatere." },
-                      ]);
-                    } finally {
-                      setChatBusy(false);
-                    }
-                  }}
-                >
-                  <input
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Skriv en endring"
-                    aria-label="Melding til assistenten"
+                    }}
                   />
-                  <button className="pill buy" disabled={chatBusy}>
-                    Send
-                  </button>
-                </form>
-              </div>
-            </section>
-          ) : null}
+                </>
+              ) : (
+                <div className="empty">Ingen lister ennå.</div>
+              )}
+            </div>
+          </section>
+        ) : null}
 
-          {!symbol && view === "transaksjoner" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Transaksjoner</h2>
-              </div>
-              <div className="phone-cards">
-                {state.transactions.map((tx) => (
-                  <button key={tx.id} className="stock-card" onClick={() => tx.symbol && openSymbol(tx.symbol)}>
-                    <span className="stock-card-top">
-                      <span>
-                        <strong>{labelKind(tx.kind)}</strong>
-                        <small>
-                          {tx.name ?? "Konto"} · {when(tx.created_at)}
-                        </small>
-                      </span>
-                      <span className={tone(tx.amount)}>{signedMoney(tx.amount, hide)}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <div className="desk-table">
+        {!symbol && view === "utbytte" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Utbytte</h2>
+              <button className="text-btn" onClick={() => setDialog({ type: "dividend" })}>
+                Registrer utbytte
+              </button>
+            </div>
+            <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} dividendOnly />
+          </section>
+        ) : null}
+
+        {!symbol && view === "assistent" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Assistent</h2>
+            </div>
+            <div className="panel-b chat">
+              {chat.map((line, index) => (
+                <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
+                  {line.text}
+                </p>
+              ))}
+              <form
+                className="chat-form"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const message = draft.trim();
+                  if (!message || chatBusy) return;
+                  setDraft("");
+                  setChat((lines) => [...lines, { role: "you", text: message }]);
+                  setChatBusy(true);
+                  try {
+                    const data = await api<{ reply: string }>("/api/assistant", { method: "POST", body: JSON.stringify({ message }) });
+                    setChat((lines) => [...lines, { role: "app", text: data.reply }]);
+                    await load();
+                  } catch (err) {
+                    setChat((lines) => [...lines, { role: "app", text: err instanceof Error ? err.message : "Kunne ikke oppdatere." }]);
+                  } finally {
+                    setChatBusy(false);
+                  }
+                }}
+              >
+                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Skriv en endring" aria-label="Melding til assistenten" />
+                <button className="solid-btn" disabled={chatBusy}>
+                  Send
+                </button>
+              </form>
+            </div>
+          </section>
+        ) : null}
+
+        {!symbol && view === "transaksjoner" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Transaksjoner</h2>
+              <PeriodBar period={period} custom={Boolean(range)} onPeriod={choosePeriod} />
+            </div>
+            <div className="desk-table">
               <table>
                 <thead>
                   <tr>
@@ -636,7 +725,7 @@ export function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {state.transactions.map((tx) => (
+                  {visibleTx.map((tx) => (
                     <tr key={tx.id} onClick={() => tx.symbol && openSymbol(tx.symbol)}>
                       <td>{when(tx.created_at)}</td>
                       <td>{labelKind(tx.kind)}</td>
@@ -648,66 +737,54 @@ export function App() {
                   ))}
                 </tbody>
               </table>
-              </div>
-            </section>
-          ) : null}
+            </div>
+            <div className="phone-cards">
+              {visibleTx.map((tx) => (
+                <button key={tx.id} className="stock-card" onClick={() => tx.symbol && openSymbol(tx.symbol)}>
+                  <span className="stock-card-top">
+                    <span>
+                      <strong>{labelKind(tx.kind)}</strong>
+                      <small>
+                        {tx.name ?? "Konto"} · {when(tx.created_at)}
+                      </small>
+                    </span>
+                    <span className={tone(tx.amount)}>{signedMoney(tx.amount, hide)}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {visibleTx.length === 0 ? <div className="empty">Ingen transaksjoner i perioden.</div> : null}
+          </section>
+        ) : null}
 
-          {!symbol && view === "fordeling" ? (
-            <section className="panel">
-              <div className="panel-h">
-                <h2>Fordeling</h2>
-              </div>
-              <div className="panel-b bars">
-                {rows
-                  .slice()
-                  .sort((a, b) => b.marketValue - a.marketValue)
-                  .map((row) => {
-                    const share = equity ? (row.marketValue / equity) * 100 : 0;
-                    return (
-                      <div className="bar-row" key={row.symbol}>
-                        <span>{row.name}</span>
-                        <div className="track">
-                          <div className="fill" style={{ width: `${share}%` }} />
-                        </div>
-                        <strong>{pct(share).replace("+", "")}</strong>
+        {!symbol && view === "fordeling" ? (
+          <section className="panel">
+            <div className="panel-h">
+              <h2>Fordeling</h2>
+            </div>
+            <div className="panel-b bars">
+              {rows
+                .slice()
+                .sort((a, b) => b.marketValue - a.marketValue)
+                .map((row) => {
+                  const share = equity ? (row.marketValue / equity) * 100 : 0;
+                  return (
+                    <button className="bar-row" key={row.symbol} onClick={() => openSymbol(row.symbol)}>
+                      <span className="bar-name">
+                        <Logo symbol={row.symbol} name={row.name} />
+                        {row.name}
+                      </span>
+                      <div className="track">
+                        <div className="fill" style={{ width: `${share}%` }} />
                       </div>
-                    );
-                  })}
-                <div className="bar-row">
-                  <span>Likvider</span>
-                  <div className="track">
-                    <div className="fill cash" style={{ width: `${equity ? (state.account.cash / equity) * 100 : 0}%` }} />
-                  </div>
-                  <strong>{pct(equity ? (state.account.cash / equity) * 100 : 0).replace("+", "")}</strong>
-                </div>
-              </div>
-            </section>
-          ) : null}
-        </main>
-      </div>
-
-      <nav className="bottom">
-        {(
-          [
-            ["oversikt", "Oversikt"],
-            ["beholdning", "Beholdning"],
-            ["lister", "Lister"],
-            ["utbytte", "Utbytte"],
-            ["assistent", "Assistent"],
-          ] as [View, string][]
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            aria-current={view === id && !symbol ? "page" : undefined}
-            onClick={() => {
-              setView(id);
-              setSymbol(null);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+                      <strong>{pct(share).replace("+", "")}</strong>
+                    </button>
+                  );
+                })}
+            </div>
+          </section>
+        ) : null}
+      </main>
 
       {dialog ? (
         <Dialog
@@ -725,7 +802,7 @@ export function App() {
   );
 }
 
-function normalizeCompare(base: { t: number; v: number }[], index: { t: number; v: number }[]) {
+function normalizeCompare(base: Point[], index: Point[]) {
   if (base.length < 2 || index.length < 2) return undefined;
   const start = index[0].v || 1;
   const baseStart = base[0].v || 1;
@@ -742,104 +819,115 @@ function labelKind(kind: string) {
   return kind;
 }
 
+function newsWhen(ms: number) {
+  if (!ms) return "";
+  return new Intl.DateTimeFormat("nb-NO", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+}
+
+function NewsList({ items, onOpen }: { items: NewsItem[]; onOpen: (symbol: string) => void }) {
+  if (items.length === 0) return <div className="empty">Ingen nyheter i perioden.</div>;
+  return (
+    <div className="news-list">
+      {items.map((item) => (
+        <article key={item.id} className="news-item">
+          <button className="news-stock" onClick={() => onOpen(item.symbol)}>
+            <Logo symbol={item.symbol} name={item.name} />
+            <span>{item.name}</span>
+          </button>
+          <a href={item.url} target="_blank" rel="noreferrer">
+            {item.title}
+          </a>
+          <small>
+            {item.publisher} · {newsWhen(item.published)}
+          </small>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function HoldingsTable({
   rows,
   hide,
   onOpen,
-  onBuy,
-  onSell,
-  compact,
+  detailed,
+  dividendOnly,
 }: {
-  rows: Array<Holding & { last: number; marketValue: number; pnl: number; pnlPct: number; dayPct: number; dividend?: number; quote?: Quote }>;
+  rows: Array<Holding & { last: number; marketValue: number; pnl: number; pnlPct: number; dayPct: number; periodPct: number | null; dividend?: number }>;
   hide: boolean;
   onOpen: (symbol: string) => void;
-  onBuy?: (symbol: string, name: string) => void;
-  onSell?: (symbol: string, name: string) => void;
-  compact?: boolean;
+  detailed?: boolean;
+  dividendOnly?: boolean;
 }) {
   if (rows.length === 0) return <div className="empty">Ingen aksjer i beholdningen ennå.</div>;
   return (
     <>
-    <div className="phone-cards">
-      {rows.map((row) => (
-        <div key={row.symbol} className="stock-card" onClick={() => onOpen(row.symbol)}>
-          <div className="stock-card-top">
-            <span>
-              <strong>{row.name}</strong>
-              <small>
-                {qty(row.quantity)} stk · {money(row.last)}
-              </small>
-            </span>
-            <span className={tone(row.pnlPct)}>{pct(row.pnlPct)}</span>
-          </div>
-          <div className="stock-card-meta">
-            <span>Verdi {money(row.marketValue, hide)}</span>
-            <span>Utbytte {money(row.dividend ?? 0, hide)}</span>
-            <span className={tone(row.dayPct)}>I dag {pct(row.dayPct)}</span>
-          </div>
-          {onBuy ? (
-            <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-              <button className="pill buy" onClick={() => onBuy(row.symbol, row.name)}>
-                Kjøp
-              </button>
-              <button className="pill sell" onClick={() => onSell?.(row.symbol, row.name)}>
-                Selg
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
-    <div className="desk-table">
-    <table>
-      <thead>
-        <tr>
-          <th>Navn</th>
-          <th>Siste</th>
-          <th>+/- %</th>
-          {!compact ? <th className="hide-sm">Antall</th> : null}
-          {!compact ? <th className="hide-sm">GAV</th> : null}
-          <th>Verdi</th>
-          <th>Avkast.</th>
-          <th>Utbytte</th>
-          {onBuy ? <th></th> : null}
-        </tr>
-      </thead>
-      <tbody>
+      <div className="phone-cards">
         {rows.map((row) => (
-          <tr key={row.symbol} onClick={() => onOpen(row.symbol)}>
-            <td>
-              <div className="namecell">
-                <strong>{row.name}</strong>
-                <small>
-                  {qty(row.quantity)} stk · {row.symbol}
-                </small>
-              </div>
-            </td>
-            <td>{money(row.last)}</td>
-            <td className={tone(row.dayPct)}>{pct(row.dayPct)}</td>
-            {!compact ? <td className="hide-sm">{qty(row.quantity)}</td> : null}
-            {!compact ? <td className="hide-sm">{money(row.gav)}</td> : null}
-            <td>{money(row.marketValue, hide)}</td>
-            <td className={tone(row.pnl)}>{pct(row.pnlPct)}</td>
-            <td>{money(row.dividend ?? 0, hide)}</td>
-            {onBuy ? (
-              <td onClick={(e) => e.stopPropagation()}>
-                <div className="row-actions">
-                  <button className="pill buy" onClick={() => onBuy(row.symbol, row.name)}>
-                    Kjøp
-                  </button>
-                  <button className="pill sell" onClick={() => onSell?.(row.symbol, row.name)}>
-                    Selg
-                  </button>
-                </div>
-              </td>
-            ) : null}
-          </tr>
+          <button key={row.symbol} className="stock-card" onClick={() => onOpen(row.symbol)}>
+            <span className="stock-card-top">
+              <span className="stock-id">
+                <Logo symbol={row.symbol} name={row.name} />
+                <span>
+                  <strong>{row.name}</strong>
+                  <small>
+                    {qty(row.quantity)} stk · {money(row.last)}
+                  </small>
+                </span>
+              </span>
+              <span className={tone(dividendOnly ? row.dividend ?? 0 : row.periodPct ?? row.pnlPct)}>
+                {dividendOnly ? `${money(row.dividend ?? 0, hide)}` : row.periodPct != null ? pct(row.periodPct) : pct(row.pnlPct)}
+              </span>
+            </span>
+          </button>
         ))}
-      </tbody>
-    </table>
-    </div>
+      </div>
+      <div className="desk-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Navn</th>
+              {dividendOnly ? <th>Utbytte</th> : (
+                <>
+                  <th>Siste</th>
+                  <th>I dag</th>
+                  <th>Periode</th>
+                  {detailed ? <th>Antall</th> : null}
+                  {detailed ? <th>GAV</th> : null}
+                  <th>Verdi</th>
+                  <th>Avkastning</th>
+                </>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.symbol} onClick={() => onOpen(row.symbol)}>
+                <td>
+                  <div className="stock-id">
+                    <Logo symbol={row.symbol} name={row.name} />
+                    <div className="namecell">
+                      <strong>{row.name}</strong>
+                      <small>{row.symbol}</small>
+                    </div>
+                  </div>
+                </td>
+                {dividendOnly ? <td>{money(row.dividend ?? 0, hide)}</td> : (
+                  <>
+                    <td>{money(row.last)}</td>
+                    <td className={tone(row.dayPct)}>{pct(row.dayPct)}</td>
+                    <td className={tone(row.periodPct ?? 0)}>{row.periodPct != null ? pct(row.periodPct) : "–"}</td>
+                    {detailed ? <td>{qty(row.quantity)}</td> : null}
+                    {detailed ? <td>{money(row.gav)}</td> : null}
+                    <td>{money(row.marketValue, hide)}</td>
+                    <td className={tone(row.pnl)}>{pct(row.pnlPct)}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
@@ -847,55 +935,25 @@ function HoldingsTable({
 function WatchTable({
   items,
   quotes,
+  returns,
   onOpen,
   onRemove,
 }: {
   items: { symbol: string; name: string }[];
   quotes: Record<string, Quote>;
+  returns: Record<string, number>;
   onOpen: (symbol: string) => void;
   onRemove?: (symbol: string) => void;
 }) {
   if (items.length === 0) return <div className="empty">Listen er tom. Søk opp en aksje og følg den.</div>;
   return (
-    <>
-    <div className="phone-cards">
-      {items.map((item) => {
-        const q = quotes[item.symbol];
-        return (
-          <div key={item.symbol} className="stock-card" onClick={() => onOpen(item.symbol)}>
-            <div className="stock-card-top">
-              <span>
-                <strong>{item.name}</strong>
-                <small>{item.symbol}</small>
-              </span>
-              <span className={tone(q?.changePercent ?? 0)}>{q ? pct(q.changePercent) : "–"}</span>
-            </div>
-            <div className="stock-card-meta">
-              <span>Siste {q ? money(q.last) : "–"}</span>
-              {onRemove ? (
-                <button
-                  className="pill ghost"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove(item.symbol);
-                  }}
-                >
-                  Fjern
-                </button>
-              ) : null}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-    <div className="desk-table">
     <table>
       <thead>
         <tr>
           <th>Navn</th>
           <th>Siste</th>
-          <th>+/-</th>
-          <th>+/- %</th>
+          <th>I dag</th>
+          <th>Periode</th>
           {onRemove ? <th></th> : null}
         </tr>
       </thead>
@@ -905,17 +963,20 @@ function WatchTable({
           return (
             <tr key={item.symbol} onClick={() => onOpen(item.symbol)}>
               <td>
-                <div className="namecell">
-                  <strong>{item.name}</strong>
-                  <small>{item.symbol}</small>
+                <div className="stock-id">
+                  <Logo symbol={item.symbol} name={item.name} />
+                  <div className="namecell">
+                    <strong>{item.name}</strong>
+                    <small>{item.symbol}</small>
+                  </div>
                 </div>
               </td>
               <td>{q ? money(q.last) : "–"}</td>
-              <td className={tone(q?.change ?? 0)}>{q ? signedMoney(q.change) : "–"}</td>
               <td className={tone(q?.changePercent ?? 0)}>{q ? pct(q.changePercent) : "–"}</td>
+              <td className={tone(returns[item.symbol] ?? 0)}>{returns[item.symbol] != null ? pct(returns[item.symbol]) : "–"}</td>
               {onRemove ? (
                 <td onClick={(e) => e.stopPropagation()}>
-                  <button className="pill ghost" onClick={() => onRemove(item.symbol)}>
+                  <button className="text-btn" onClick={() => onRemove(item.symbol)}>
                     Fjern
                   </button>
                 </td>
@@ -925,80 +986,114 @@ function WatchTable({
         })}
       </tbody>
     </table>
-    </div>
-    </>
   );
+}
+
+function recommendationLabel(value: string | null) {
+  if (!value) return "–";
+  const map: Record<string, string> = {
+    strong_buy: "Sterk kjøp",
+    buy: "Kjøp",
+    hold: "Hold",
+    sell: "Selg",
+    strong_sell: "Sterk selg",
+    underperform: "Svak",
+    none: "Ingen",
+  };
+  return map[value] ?? value;
+}
+
+function trendLabel(period: string) {
+  if (period === "0m") return "Nå";
+  if (period === "-1m") return "1 mnd";
+  if (period === "-2m") return "2 mnd";
+  if (period === "-3m") return "3 mnd";
+  return period;
 }
 
 function Instrument({
   quote,
   chart,
+  brush,
+  profile,
+  tab,
+  setTab,
   period,
-  setPeriod,
+  custom,
+  range,
+  onPeriod,
+  onRange,
+  news,
   holding,
   hide,
   watched,
   lists,
+  periodPct,
   onBack,
-  onBuy,
-  onSell,
   onWatch,
   onUnwatch,
 }: {
   quote: Quote;
-  chart: { t: number; v: number }[];
+  chart: Point[];
+  brush: Point[];
+  profile: Profile | null;
+  tab: StockTab;
+  setTab: (tab: StockTab) => void;
   period: Period;
-  setPeriod: (p: Period) => void;
+  custom: boolean;
+  range: { from: number; to: number } | null;
+  onPeriod: (period: Period) => void;
+  onRange: (from: number, to: number) => void;
+  news: NewsItem[];
   holding?: Holding & { marketValue: number; pnl: number; pnlPct: number };
   hide: boolean;
   watched: boolean;
   lists: Watchlist[];
+  periodPct: number | null;
   onBack: () => void;
-  onBuy: () => void;
-  onSell: () => void;
   onWatch: (listId: string) => Promise<void>;
   onUnwatch: () => Promise<void>;
 }) {
   const [pick, setPick] = useState(false);
+  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period) || (brush[0]?.t ?? 0));
+  const brushTo = range?.to ?? brush[brush.length - 1]?.t ?? Date.now();
+  const keys = profile?.keys;
+  const analyst = profile?.analyst;
+  const book = profile?.book;
+
   return (
     <section>
-      <button className="pill ghost" onClick={onBack} style={{ marginBottom: 12 }}>
+      <button className="text-btn" onClick={onBack}>
         Tilbake
       </button>
       <div className="instrument-top">
-        <div>
-          <p className="kicker">
-            {quote.symbol} · {quote.exchange}
-          </p>
-          <h1 style={{ margin: "0 0 6px", fontSize: 28 }}>{quote.name}</h1>
-          <p className="price-lg">
-            {money(quote.last)} <span className="muted">{quote.currency}</span>
-          </p>
-          <p className={`delta ${tone(quote.changePercent)}`}>
-            {signedMoney(quote.change)} ({pct(quote.changePercent)})
-          </p>
+        <div className="stock-id">
+          <Logo symbol={quote.symbol} name={quote.name} />
+          <div>
+            <p className="kicker">
+              {quote.symbol} · {quote.exchange}
+            </p>
+            <h1>{quote.name}</h1>
+            <p className="price-lg">
+              {money(quote.last)} <span className="muted">{quote.currency}</span>
+            </p>
+            <p className={`delta ${tone(quote.changePercent)}`}>
+              {signedMoney(quote.change)} ({pct(quote.changePercent)})
+              {periodPct != null ? <span className="muted"> · perioden {pct(periodPct)}</span> : null}
+            </p>
+          </div>
         </div>
-        <div className="row-actions">
-          <button className="pill ghost" onClick={() => (watched ? onUnwatch() : setPick((v) => !v))}>
-            {watched ? "Følger" : "Følg"}
-          </button>
-          <button className="pill buy" onClick={onBuy}>
-            Kjøp
-          </button>
-          <button className="pill sell" onClick={onSell} disabled={!holding}>
-            Selg
-          </button>
-        </div>
+        <button className="text-btn" onClick={() => (watched ? onUnwatch() : setPick((v) => !v))}>
+          {watched ? "Følger" : "Følg"}
+        </button>
       </div>
       {pick ? (
-        <div className="panel" style={{ marginBottom: 12 }}>
-          <div className="panel-b">
-            <p className="kicker">Legg til i liste</p>
+        <div className="panel">
+          <div className="panel-b row-actions start">
             {lists.map((list) => (
               <button
                 key={list.id}
-                className="pill ghost"
-                style={{ marginRight: 8, marginBottom: 8 }}
+                className="text-btn"
                 onClick={async () => {
                   await onWatch(list.id);
                   setPick(false);
@@ -1010,63 +1105,176 @@ function Instrument({
           </div>
         </div>
       ) : null}
-      <section className="panel">
-        <div className="panel-h">
-          <h2>Kurs</h2>
-          <div className="periods">
-            {PERIODS.map((p) => (
-              <button key={p.id} aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
-                {p.label}
-              </button>
-            ))}
+
+      <nav className="sections inner" aria-label="Aksjeseksjoner">
+        {STOCK_TABS.map((item) => (
+          <button key={item.id} aria-current={tab === item.id ? "page" : undefined} onClick={() => setTab(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "oversikt" || tab === "graf" ? (
+        <section className="panel">
+          <div className="panel-h">
+            <h2>Kurs</h2>
+            <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
           </div>
-        </div>
-        <div className="panel-b">
-          <Chart points={chart} />
-        </div>
-        <div className="keys">
-          <div className="key">
-            <span>I dag høy</span>
-            <strong>{quote.dayHigh != null ? money(quote.dayHigh) : "–"}</strong>
+          <div className="panel-b">
+            <Chart points={chart} height={tab === "graf" ? 360 : 280} />
+            <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={onRange} />
           </div>
-          <div className="key">
-            <span>I dag lav</span>
-            <strong>{quote.dayLow != null ? money(quote.dayLow) : "–"}</strong>
-          </div>
-          <div className="key">
-            <span>52 uker høy</span>
-            <strong>{quote.week52High != null ? money(quote.week52High) : "–"}</strong>
-          </div>
-          <div className="key">
-            <span>52 uker lav</span>
-            <strong>{quote.week52Low != null ? money(quote.week52Low) : "–"}</strong>
-          </div>
-          <div className="key">
-            <span>Forrige slutt</span>
-            <strong>{money(quote.previousClose)}</strong>
-          </div>
-          <div className="key">
-            <span>Volum</span>
-            <strong>{quote.volume != null ? qty(quote.volume) : "–"}</strong>
-          </div>
-          {holding ? (
-            <>
-              <div className="key">
-                <span>Du eier</span>
-                <strong>
-                  {qty(holding.quantity)} · GAV {money(holding.gav)}
-                </strong>
-              </div>
-              <div className="key">
-                <span>Avkastning</span>
-                <strong className={tone(holding.pnl)}>
-                  {signedMoney(holding.pnl, hide)} ({pct(holding.pnlPct)})
-                </strong>
-              </div>
-            </>
+          {tab === "oversikt" ? (
+            <div className="keys">
+              <div className="key"><span>I dag høy</span><strong>{quote.dayHigh != null ? money(quote.dayHigh) : "–"}</strong></div>
+              <div className="key"><span>I dag lav</span><strong>{quote.dayLow != null ? money(quote.dayLow) : "–"}</strong></div>
+              <div className="key"><span>52 uker høy</span><strong>{quote.week52High != null ? money(quote.week52High) : "–"}</strong></div>
+              <div className="key"><span>52 uker lav</span><strong>{quote.week52Low != null ? money(quote.week52Low) : "–"}</strong></div>
+              <div className="key"><span>Beste kjøp</span><strong>{book?.levels[0]?.bid != null ? money(book.levels[0].bid) : "–"}</strong></div>
+              <div className="key"><span>Beste salg</span><strong>{book?.levels[0]?.ask != null ? money(book.levels[0].ask) : "–"}</strong></div>
+              {holding ? (
+                <>
+                  <div className="key"><span>Du eier</span><strong>{qty(holding.quantity)} · GAV {money(holding.gav)}</strong></div>
+                  <div className="key"><span>Avkastning</span><strong className={tone(holding.pnl)}>{signedMoney(holding.pnl, hide)} ({pct(holding.pnlPct)})</strong></div>
+                </>
+              ) : null}
+            </div>
           ) : null}
+        </section>
+      ) : null}
+
+      {tab === "oversikt" ? (
+        <div className="split">
+          <section className="panel">
+            <div className="panel-h"><h2>Nyheter</h2></div>
+            <NewsList items={news.slice(0, 5)} onOpen={() => setTab("nyheter")} />
+          </section>
+          <section className="panel">
+            <div className="panel-h"><h2>Analytikere</h2></div>
+            <div className="panel-b">
+              <p>Anbefaling: <strong>{recommendationLabel(analyst?.recommendation ?? null)}</strong></p>
+              <p>Snittkursmål: <strong>{analyst?.targetMean != null ? money(analyst.targetMean) : "–"}</strong></p>
+              <p className="muted">{analyst?.analysts != null ? `${analyst.analysts} analytikere` : "Ingen analytikerdata"}</p>
+            </div>
+          </section>
         </div>
-      </section>
+      ) : null}
+
+      {tab === "dybde" ? (
+        <section className="panel">
+          <div className="panel-h">
+            <h2>Ordredybde</h2>
+            <span className="muted">{book?.source ?? "Oslo Børs"}</span>
+          </div>
+          {book && book.levels.length > 0 ? (
+            <table className="book">
+              <thead>
+                <tr>
+                  <th>Ordre</th>
+                  <th>Antall</th>
+                  <th>Kjøp</th>
+                  <th>Salg</th>
+                  <th>Antall</th>
+                  <th>Ordre</th>
+                </tr>
+              </thead>
+              <tbody>
+                {book.levels.map((level, index) => (
+                  <tr key={index}>
+                    <td>{level.bidOrders ?? "–"}</td>
+                    <td>{level.bidShares != null ? qty(level.bidShares) : "–"}</td>
+                    <td className="up">{level.bid != null ? money(level.bid) : "–"}</td>
+                    <td className="down">{level.ask != null ? money(level.ask) : "–"}</td>
+                    <td>{level.askShares != null ? qty(level.askShares) : "–"}</td>
+                    <td>{level.askOrders ?? "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="empty">Ordredybde er ikke tilgjengelig for denne aksjen akkurat nå.</div>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "nyheter" ? (
+        <section className="panel">
+          <div className="panel-h">
+            <h2>Nyheter</h2>
+            <PeriodBar period={period} custom={custom} onPeriod={onPeriod} />
+          </div>
+          <NewsList items={news} onOpen={() => undefined} />
+        </section>
+      ) : null}
+
+      {tab === "analytikere" ? (
+        <section className="panel">
+          <div className="panel-h"><h2>Analytikere</h2></div>
+          <div className="keys">
+            <div className="key"><span>Anbefaling</span><strong>{recommendationLabel(analyst?.recommendation ?? null)}</strong></div>
+            <div className="key"><span>Antall</span><strong>{analyst?.analysts ?? "–"}</strong></div>
+            <div className="key"><span>Lavt kursmål</span><strong>{analyst?.targetLow != null ? money(analyst.targetLow) : "–"}</strong></div>
+            <div className="key"><span>Snitt kursmål</span><strong>{analyst?.targetMean != null ? money(analyst.targetMean) : "–"}</strong></div>
+            <div className="key"><span>Høyt kursmål</span><strong>{analyst?.targetHigh != null ? money(analyst.targetHigh) : "–"}</strong></div>
+            <div className="key"><span>Siste kurs</span><strong>{money(quote.last)}</strong></div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Periode</th>
+                <th>Sterk kjøp</th>
+                <th>Kjøp</th>
+                <th>Hold</th>
+                <th>Selg</th>
+                <th>Sterk selg</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(analyst?.trend ?? []).map((row) => (
+                <tr key={row.period}>
+                  <td>{trendLabel(row.period)}</td>
+                  <td>{row.strongBuy}</td>
+                  <td>{row.buy}</td>
+                  <td>{row.hold}</td>
+                  <td>{row.sell}</td>
+                  <td>{row.strongSell}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {tab === "nokkel" ? (
+        <section className="panel">
+          <div className="panel-h"><h2>Nøkkeltall</h2></div>
+          <div className="keys">
+            <div className="key"><span>Markedsverdi</span><strong>{keys?.marketCap != null ? qty(keys.marketCap) : "–"}</strong></div>
+            <div className="key"><span>P/E</span><strong>{keys?.pe != null ? money(keys.pe) : "–"}</strong></div>
+            <div className="key"><span>P/B</span><strong>{keys?.pb != null ? money(keys.pb) : "–"}</strong></div>
+            <div className="key"><span>EPS</span><strong>{keys?.eps != null ? money(keys.eps) : "–"}</strong></div>
+            <div className="key"><span>Direkteavkastning</span><strong>{keys?.dividendYield != null ? pct(keys.dividendYield * 100).replace("+", "") : "–"}</strong></div>
+            <div className="key"><span>Utbytte per aksje</span><strong>{keys?.dividendRate != null ? money(keys.dividendRate) : "–"}</strong></div>
+            <div className="key"><span>Beta</span><strong>{keys?.beta != null ? money(keys.beta) : "–"}</strong></div>
+            <div className="key"><span>Åpning</span><strong>{keys?.open != null ? money(keys.open) : "–"}</strong></div>
+            <div className="key"><span>Neste rapport</span><strong>{keys?.earningsDate ?? "–"}</strong></div>
+            <div className="key"><span>Eks. utbytte</span><strong>{keys?.exDividendDate ?? "–"}</strong></div>
+            <div className="key"><span>Sektor</span><strong>{keys?.sector ?? "–"}</strong></div>
+            <div className="key"><span>Bransje</span><strong>{keys?.industry ?? "–"}</strong></div>
+          </div>
+          {keys?.description ? <p className="panel-b about">{keys.description}</p> : null}
+          <div className="panel-b muted">
+            {[keys?.city, keys?.country].filter(Boolean).join(", ")}
+            {keys?.employees != null ? ` · ${qty(keys.employees)} ansatte` : ""}
+            {keys?.website ? (
+              <>
+                {" · "}
+                <a href={keys.website} target="_blank" rel="noreferrer">{keys.website}</a>
+              </>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
     </section>
   );
 }
@@ -1078,7 +1286,7 @@ function Dialog({
   onClose,
   onDone,
 }: {
-  dialog: { type: string; symbol?: string; name?: string; side?: "buy" | "sell" };
+  dialog: { type: string; symbol?: string; name?: string };
   lists: Watchlist[];
   cash: number;
   onClose: () => void;
@@ -1086,7 +1294,7 @@ function Dialog({
 }) {
   const [symbol, setSymbol] = useState(dialog.symbol ?? "");
   const [name, setName] = useState(dialog.name ?? "");
-  const [quantity, setQuantity] = useState("10");
+  const [quantity, setQuantity] = useState("1");
   const [price, setPrice] = useState("");
   const [gav, setGav] = useState("");
   const [amount, setAmount] = useState("5000");
@@ -1097,7 +1305,7 @@ function Dialog({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!symbol || dialog.symbol || (dialog.type !== "trade" && dialog.type !== "holding" && dialog.type !== "watch" && dialog.type !== "dividend")) return;
+    if (!symbol || dialog.symbol || (dialog.type !== "holding" && dialog.type !== "watch" && dialog.type !== "dividend")) return;
     const handle = setTimeout(() => {
       api<{ hits: { symbol: string; name: string }[] }>(`/api/search?q=${encodeURIComponent(symbol)}`)
         .then((data) => setHits(data.hits))
@@ -1110,18 +1318,7 @@ function Dialog({
     setBusy(true);
     setError(null);
     try {
-      if (dialog.type === "trade") {
-        await api("/api/trade", {
-          method: "POST",
-          body: JSON.stringify({
-            side: dialog.side,
-            symbol,
-            name,
-            quantity: Number(quantity.replace(",", ".")),
-            price: price ? Number(price.replace(",", ".")) : undefined,
-          }),
-        });
-      } else if (dialog.type === "holding") {
+      if (dialog.type === "holding") {
         await api("/api/holding", {
           method: "POST",
           body: JSON.stringify({
@@ -1132,31 +1329,18 @@ function Dialog({
           }),
         });
       } else if (dialog.type === "cash") {
-        await api("/api/cash", {
-          method: "POST",
-          body: JSON.stringify({ kind: "deposit", amount: Number(amount.replace(",", ".")) }),
-        });
+        await api("/api/cash", { method: "POST", body: JSON.stringify({ kind: "deposit", amount: Number(amount.replace(",", ".")) }) });
       } else if (dialog.type === "dividend") {
         await api("/api/dividend", {
           method: "POST",
-          body: JSON.stringify({
-            symbol,
-            name,
-            amount: Number(amount.replace(",", ".")),
-          }),
+          body: JSON.stringify({ symbol, name, amount: Number(amount.replace(",", ".")) }),
         });
       } else if (dialog.type === "list") {
         await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "create", name: listName }) });
       } else if (dialog.type === "rename") {
-        await api("/api/watch", {
-          method: "POST",
-          body: JSON.stringify({ action: "rename", listId: dialog.symbol, name: listName }),
-        });
+        await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "rename", listId: dialog.symbol, name: listName }) });
       } else if (dialog.type === "watch") {
-        await api("/api/watch", {
-          method: "POST",
-          body: JSON.stringify({ action: "add", listId, symbol, name }),
-        });
+        await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "add", listId, symbol, name }) });
       }
       await onDone();
     } catch (err) {
@@ -1167,16 +1351,12 @@ function Dialog({
   }
 
   const title =
-    dialog.type === "trade"
-      ? dialog.side === "sell"
-        ? "Selg"
-        : "Kjøp"
-      : dialog.type === "holding"
-        ? "Registrer beholdning"
-        : dialog.type === "cash"
-          ? "Innskudd"
-          : dialog.type === "dividend"
-            ? "Registrer utbytte"
+    dialog.type === "holding"
+      ? "Registrer beholdning"
+      : dialog.type === "cash"
+        ? "Innskudd"
+        : dialog.type === "dividend"
+          ? "Registrer utbytte"
           : dialog.type === "list"
             ? "Ny liste"
             : dialog.type === "rename"
@@ -1188,19 +1368,14 @@ function Dialog({
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{title}</h2>
         {error ? <p className="error">{error}</p> : null}
-        {dialog.type === "trade" || dialog.type === "holding" || dialog.type === "watch" || dialog.type === "dividend" ? (
+        {dialog.type === "holding" || dialog.type === "watch" || dialog.type === "dividend" ? (
           <>
             <div className="field">
               <label>Aksje</label>
-              <input
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                placeholder="EQNR.OL"
-                disabled={Boolean(dialog.symbol)}
-              />
+              <input value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} placeholder="DNB.OL" disabled={Boolean(dialog.symbol)} />
             </div>
             {hits.length > 0 && !dialog.symbol ? (
-              <div className="hits" style={{ position: "relative", top: 0, marginBottom: 10, maxHeight: 180 }}>
+              <div className="hits inline">
                 {hits.slice(0, 6).map((hit) => (
                   <button
                     key={hit.symbol}
@@ -1220,27 +1395,21 @@ function Dialog({
             ) : null}
           </>
         ) : null}
-        {dialog.type === "trade" || dialog.type === "holding" ? (
-          <div className="field">
-            <label>Antall</label>
-            <input value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-          </div>
-        ) : null}
-        {dialog.type === "trade" ? (
-          <div className="field">
-            <label>Kurs (tomt = siste kurs)</label>
-            <input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Siste" />
-          </div>
-        ) : null}
         {dialog.type === "holding" ? (
-          <div className="field">
-            <label>GAV</label>
-            <input value={gav} onChange={(e) => setGav(e.target.value)} />
-          </div>
+          <>
+            <div className="field">
+              <label>Antall</label>
+              <input value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>GAV</label>
+              <input value={gav} onChange={(e) => setGav(e.target.value)} />
+            </div>
+          </>
         ) : null}
         {dialog.type === "cash" || dialog.type === "dividend" ? (
           <div className="field">
-            <label>{dialog.type === "dividend" ? "Utbytte i kroner" : `Beløp (tilgjengelig ${money(cash)} kr)`}</label>
+            <label>{dialog.type === "dividend" ? "Utbytte i kroner" : `Beløp (tilgjengelig ${money(cash)})`}</label>
             <input value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
         ) : null}
@@ -1263,10 +1432,10 @@ function Dialog({
           </div>
         ) : null}
         <div className="dialog-actions">
-          <button className="pill ghost" onClick={onClose}>
+          <button className="text-btn" onClick={onClose}>
             Avbryt
           </button>
-          <button className={`pill ${dialog.side === "sell" ? "sell" : "buy"}`} disabled={busy} onClick={submit}>
+          <button className="solid-btn" disabled={busy} onClick={submit}>
             Lagre
           </button>
         </div>
