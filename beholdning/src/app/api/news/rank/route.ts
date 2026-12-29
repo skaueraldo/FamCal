@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 function itemsOf(value: unknown): NewsItem[] {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 40).flatMap((item) => {
+  return value.slice(0, 60).flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const row = item as Record<string, unknown>;
     if (typeof row.id !== "string" || typeof row.title !== "string" || typeof row.symbol !== "string") return [];
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   if (owner instanceof Response) return owner;
   const body = (await request.json().catch(() => null)) as { items?: unknown } | null;
   try {
-    const items = await rankNews(itemsOf(body?.items));
+    const items = await rankNews(owner, itemsOf(body?.items));
     return json({ items });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Kunne ikke sortere nyhetene." }, 400);

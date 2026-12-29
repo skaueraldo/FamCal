@@ -1,4 +1,5 @@
-import { filterNews, getNews } from "@/lib/market";
+import { learnFromMarket } from "@/lib/assistant";
+import { filterNews, getNews, getWorldNews } from "@/lib/market";
 import { json, requireOwner } from "@/lib/owner";
 import { firstHoldingStart, getHoldings, getWatchlists } from "@/lib/portfolio";
 import { getQuote, normalizeSymbol } from "@/lib/quotes";
@@ -13,6 +14,13 @@ export async function GET(request: Request) {
   const from = Number(url.searchParams.get("from") ?? "");
   const to = Number(url.searchParams.get("to") ?? "");
   const only = normalizeSymbol(url.searchParams.get("symbol") ?? "");
+  if (url.searchParams.get("scope") === "world") {
+    const world = await getWorldNews();
+    await learnFromMarket(owner).catch(() => undefined);
+    const start = Number.isFinite(from) && from > 0 ? from : period === "max" ? Date.now() - 90 * 86400000 : undefined;
+    const items = filterNews(world, period, start, Number.isFinite(to) && to > 0 ? to : undefined);
+    return json({ items });
+  }
   const holdings = await getHoldings(owner);
   const lists = await getWatchlists(owner);
   const symbols = only

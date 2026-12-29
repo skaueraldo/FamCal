@@ -1,5 +1,6 @@
 import { aiConfigured, complete } from "./ai";
-import type { NewsItem } from "./market";
+import { getWorldNews, type NewsItem } from "./market";
+import { recentMemory, remember, rememberedToday } from "./memory";
 import {
   ensureAccount,
   getHoldings,
@@ -10,6 +11,7 @@ import {
   trade,
 } from "./portfolio";
 import { getQuote, getQuotes, searchSymbols } from "./quotes";
+import { scoreForHoldings } from "./relevance";
 
 export type AskContext = {
   kind: string;
@@ -148,7 +150,7 @@ function localRank(item: NewsItem, dayChange: number | null): { score: number; w
   let score = 28;
   const hits: string[] = [];
   const rules: Array<[RegExp, number, string]> = [
-    [/resultat|kvartal|rapport|omsetning|inntjening|eps/, 28, "kan påvirke inntjeningen"],
+    [/resultat|kvartal|rapport|omsetning|inntjening|\beps\b/, 28, "kan påvirke inntjeningen"],
     [/kontrakt|ordre|avtale|oppkjøp|oppkjop|acquisition|fusjon|emisjon|issuance|shares|aksjer/, 26, "gjelder ordrer, aksjer eller eierskap"],
     [/produksjon|rekord|kapasitet|etterspørsel|ettersporsel|fripolis/, 22, "gjelder drift og fremtidig volum"],
     [/utbytte|tilbakekjøp|tilbakekjop/, 18, "gjelder utbetaling til eierne"],
@@ -168,32 +170,43 @@ function localRank(item: NewsItem, dayChange: number | null): { score: number; w
 }
 
 export async function rankNews(
+  owner: string,
   items: NewsItem[],
 ): Promise<Array<NewsItem & { relevance: number; why: string }>> {
-  const capped = items.slice(0, 40);
-  const quotes = await getQuotes(capped.map((item) => item.symbol));
+  const capped = items.slice(0, 60);
+  const holdings = await getHoldings(owner);
+  const quotes = await getQuotes([...holdings.map((holding) => holding.symbol), ...capped.map((item) => item.symbol)]);
   const local = capped.map((item) => {
-    const ranked = localRank(item, quotes[item.symbol]?.changePercent ?? null);
-    return { ...item, relevance: ranked.score, why: ranked.why };
+    const direct = localRank(item, quotes[item.symbol]?.changePercent ?? null);
+    const linked = scoreForHoldings(item, holdings);
+    if (item.symbol === "WORLD") return { ...item, relevance: linked.score, why: linked.why };
+    const relevance = Math.max(direct.score, linked.score);
+    return { ...item, relevance, why: linked.score >= direct.score ? linked.why : direct.why };
   });
   if (!aiConfigured() || capped.length === 0) {
     return local.sort((a, b) => b.relevance - a.relevance || b.published - a.published);
   }
   try {
-    const payload = capped.map((item) => ({
-      id: item.id,
-      symbol: item.symbol,
-      name: item.name,
-      title: item.title,
-      publisher: item.publisher,
-      dayChange: quotes[item.symbol]?.changePercent ?? null,
-      last: quotes[item.symbol]?.last ?? null,
-    }));
+    const payload = {
+      holdings: holdings.map((holding) => ({
+        symbol: holding.symbol,
+        name: holding.name,
+        quantity: holding.quantity,
+        dayChange: quotes[holding.symbol]?.changePercent ?? null,
+      })),
+      news: capped.map((item) => ({
+        id: item.id,
+        symbol: item.symbol,
+        name: item.name,
+        title: item.title,
+        publisher: item.publisher,
+      })),
+    };
     const raw = await complete([
       {
         role: "system",
         content:
-          "Du vurderer aksjenyheter. Gi bare JSON: en liste med {id, score, why}. score er 0-100 for hvor relevant overskriften er for aksjekursen og selskapets fremtid. why er én kort norsk setning. Ikke finn på hendelser som ikke står i overskriften.",
+          "Du sorterer nyheter for en aksjeeier. Gi bare JSON: en liste med {id, score, why}. score er 0-100. Ta med om brukeren eier selskapet, om selskapet i nyheten eier et selskap brukeren eier, datterselskaper, sektor som AI, kraft, forsvar, bank, energi og elektronikk, renter, krig, oppkjøp og hva nyheten kan bety for kurs og fremtid. why er én kort norsk setning. Ikke finn på eierskap som ikke er kjent.",
       },
       { role: "user", content: JSON.stringify(payload) },
     ]);
@@ -213,14 +226,22 @@ export async function rankNews(
   }
 }
 
-function localChat(message: string, context: AskContext | null, brief: string): string {
+function localChat(message: string, context: AskContext | null, brief: string, holdings: Awaited<ReturnType<typeof getHoldings>>): string {
   if (!context) {
     return `Jeg kan svare ut fra kontoen din.\n\n${brief}\n\nDu spurte: ${message}`;
   }
-  const ranked = localRank(
-    { id: "chat", title: `${context.title} ${context.detail}`, publisher: "", url: "", published: 0, symbol: context.symbol ?? "", name: context.title },
-    null,
-  );
+  const item = {
+    id: "chat",
+    title: `${context.title} ${context.detail} ${message}`,
+    publisher: "",
+    url: "",
+    published: 0,
+    symbol: context.symbol === "WORLD" ? "" : (context.symbol ?? ""),
+    name: context.title,
+  };
+  const direct = localRank(item, null);
+  const linked = scoreForHoldings(item, holdings);
+  const ranked = linked.score >= direct.score ? linked : direct;
   const holding = context.symbol
     ? brief.split("\n").find((line) => line.includes(`(${context.symbol})`))
     : null;
@@ -239,7 +260,20 @@ export async function chatAssistant(
     if (updated) return updated;
   }
   const brief = await portfolioBrief(owner);
-  if (!aiConfigured()) return localChat(message, input.context, brief);
+  const memory = await recentMemory(owner);
+  const world = await getWorldNews().catch(() => []);
+  const holdings = await getHoldings(owner);
+  const worldBrief = world
+    .map((item) => ({ item, rank: scoreForHoldings(item, holdings) }))
+    .sort((a, b) => b.rank.score - a.rank.score)
+    .slice(0, 8)
+    .map((row) => `${row.item.title} (${row.rank.why})`)
+    .join("\n");
+  if (!aiConfigured()) {
+    const reply = localChat(message, input.context, brief, holdings);
+    await remember(owner, "chat", `${message} — ${reply.split("\n")[0]}`);
+    return reply;
+  }
   const history = input.history.slice(-12).map((turn) => ({
     role: turn.role === "you" ? ("user" as const) : ("assistant" as const),
     content: turn.text.slice(0, 2000),
@@ -247,14 +281,39 @@ export async function chatAssistant(
   const context = input.context
     ? `Brukeren startet samtalen fra ${input.context.kind}: ${input.context.title}. ${input.context.detail}`
     : "Brukeren snakker med assistenten uten et bestemt utgangspunkt.";
-  return complete([
+  const reply = await complete([
     {
       role: "system",
       content:
-        "Du er assistenten i den private aksjeappen Beholdning. Svar på norsk, kort og konkret, som en vanlig chatbot. Bruk bare kurser og beholdning som står i konteksten. Ikke finn på tall. Vurder hva nyheter og tall kan bety for kursen og fremtiden, og si når noe er usikkert. Du endrer ikke beholdningen selv; kjøp, salg, utbytte og saldo gjør appen når brukeren ber om det.",
+        "Du er aksjeassistenten i den private appen Beholdning. Svar på norsk, som en vanlig chatbot, med vekt på aksjer, kurser, eierskap, sektorer og verdenshendelser. Bruk bare kurser og beholdning som står i konteksten. Ikke finn på tall eller eierskap. Bruk lagrede samtaler og tidligere observasjoner når de er relevante. Si når noe er usikkert. Du endrer ikke beholdningen selv.",
     },
-    { role: "user", content: `Konto:\n${brief}\n\n${context}` },
+    {
+      role: "user",
+      content: `Konto:\n${brief}\n\nVerdensnyheter:\n${worldBrief || "Ingen"}\n\nHusket:\n${memory.join("\n") || "Ingenting ennå"}\n\n${context}`,
+    },
     ...history,
     { role: "user", content: message },
   ]);
+  await remember(owner, "chat", `${message}`.slice(0, 240));
+  return reply;
+}
+
+export async function learnFromMarket(owner: string): Promise<void> {
+  if (await rememberedToday(owner, "marked")) return;
+  const holdings = await getHoldings(owner);
+  const quotes = await getQuotes(holdings.map((holding) => holding.symbol));
+  const world = await getWorldNews();
+  const moves = holdings
+    .map((holding) => {
+      const change = quotes[holding.symbol]?.changePercent;
+      return `${holding.name} ${change == null ? "ukjent" : `${change.toFixed(2)} %`}`;
+    })
+    .join(", ");
+  const top = world
+    .map((item) => ({ item, rank: scoreForHoldings(item, holdings) }))
+    .sort((a, b) => b.rank.score - a.rank.score)
+    .slice(0, 4)
+    .map((row) => row.item.title)
+    .join(" | ");
+  await remember(owner, "marked", `Kurser i dag: ${moves}. Mest relevante verdensnyheter: ${top}`);
 }

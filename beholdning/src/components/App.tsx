@@ -238,6 +238,10 @@ export function App() {
   const [newsSort, setNewsSort] = useState<"time" | "relevance">("time");
   const [rankedNews, setRankedNews] = useState<NewsItem[] | null>(null);
   const [sortBusy, setSortBusy] = useState(false);
+  const [newsScope, setNewsScope] = useState<"stocks" | "world">("stocks");
+  const [worldNews, setWorldNews] = useState<NewsItem[]>([]);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [threads, setThreads] = useState<{ id: string; title: string }[]>([]);
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
@@ -258,6 +262,13 @@ export function App() {
     const saved = localStorage.getItem("beholdning-theme");
     if (saved === "dark" || saved === "light") setTheme(saved);
     load().catch((err: Error) => setError(err.message));
+    api<{ threadId: string | null; threads: { id: string; title: string }[]; messages: { role: "you" | "app"; text: string }[] }>("/api/assistant")
+      .then((data) => {
+        setThreadId(data.threadId);
+        setThreads(data.threads);
+        if (data.messages.length) setChat(data.messages);
+      })
+      .catch(() => undefined);
     const timer = window.setInterval(() => {
       load().catch(() => undefined);
     }, 30000);
@@ -292,6 +303,9 @@ export function App() {
     api<{ items: NewsItem[] }>(`/api/news?${windowQuery}`)
       .then((data) => setNews(data.items))
       .catch(() => setNews([]));
+    api<{ items: NewsItem[] }>(`/api/news?scope=world&${windowQuery}`)
+      .then((data) => setWorldNews(data.items))
+      .catch(() => setWorldNews([]));
   }, [windowQuery, state?.holdings.length]);
 
   useEffect(() => {
@@ -374,6 +388,7 @@ export function App() {
 
   function startAsk(context: AskContext) {
     setAskContext(context);
+    setThreadId(null);
     setChat([{ role: "app", text: `Ny samtale om ${context.title}. Legg til en kommentar, eller send for å spørre hva dette betyr for kursen og fremtiden.` }]);
     setDraft("");
     setSymbol(null);
@@ -410,7 +425,8 @@ export function App() {
       .sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
   }, [symbol, profile, news, period, range, since, newsSort, rankedNews]);
 
-  const shownNews = newsSort === "relevance" && rankedNews ? rankedNews : news;
+  const activeNews = newsScope === "world" ? worldNews : news;
+  const shownNews = newsSort === "relevance" && rankedNews ? rankedNews : activeNews;
 
   useEffect(() => {
     setNewsSort("time");
@@ -643,7 +659,7 @@ export function App() {
                     Alle
                   </button>
                 </div>
-                <NewsList items={shownNews.slice(0, 6)} onOpen={openSymbol} onAsk={startAsk} />
+                <NewsList items={news.slice(0, 6)} onOpen={openSymbol} onAsk={startAsk} />
               </section>
             </div>
           </>
@@ -682,7 +698,7 @@ export function App() {
                       setRankedNews(null);
                       return;
                     }
-                    void sortByRelevance(news);
+                    void sortByRelevance(activeNews);
                   }}
                 >
                   {sortBusy ? "Sorterer…" : newsSort === "relevance" ? "Nyeste først" : "Sorter etter relevans"}
@@ -691,8 +707,16 @@ export function App() {
               </div>
             </div>
             <div className="panel-b">
+              <div className="tabs">
+                <button aria-pressed={newsScope === "stocks"} onClick={() => { setNewsScope("stocks"); setNewsSort("time"); setRankedNews(null); }}>
+                  Aksjenyheter
+                </button>
+                <button aria-pressed={newsScope === "world"} onClick={() => { setNewsScope("world"); setNewsSort("time"); setRankedNews(null); }}>
+                  Verdensnyheter
+                </button>
+              </div>
               <RangeBrush points={brush} from={brushFrom} to={brushTo} onChange={(from, to) => setRange({ from, to })} />
-              {newsSort === "relevance" ? <p className="sort-note">Sortert etter relevans for kursen og fremtiden.</p> : null}
+              {newsSort === "relevance" ? <p className="sort-note">Sortert etter relevans for aksjene du eier, eierskap, sektor og verdenshendelser.</p> : null}
             </div>
             <NewsList items={shownNews} onOpen={openSymbol} onAsk={startAsk} />
           </section>
@@ -774,6 +798,7 @@ export function App() {
                 className="text-btn"
                 onClick={() => {
                   setAskContext(null);
+                  setThreadId(null);
                   setChat([{ role: "app", text: "Ny samtale. Spør om aksjene, nyhetene eller kontoen." }]);
                   setDraft("");
                 }}
@@ -782,7 +807,29 @@ export function App() {
               </button>
             </div>
             <div className="panel-b chat">
+              {threads.length > 0 ? (
+                <div className="tabs">
+                  {threads.slice(0, 8).map((thread) => (
+                    <button
+                      key={thread.id}
+                      aria-pressed={thread.id === threadId}
+                      onClick={() => {
+                        api<{ messages: { role: "you" | "app"; text: string }[] }>(`/api/assistant?thread=${encodeURIComponent(thread.id)}`)
+                          .then((data) => {
+                            setThreadId(thread.id);
+                            setAskContext(null);
+                            setChat(data.messages.length ? data.messages : [{ role: "app", text: "Tom samtale." }]);
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {thread.title}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {askContext ? <p className="ask-context">{askContext.title}</p> : null}
+              <p className="sort-note">Samtalene lagres, og assistenten bruker tidligere chatter, kurser og verdensnyheter.</p>
               {chat.map((line, index) => (
                 <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
                   {line.text}
@@ -799,10 +846,12 @@ export function App() {
                   setChat((lines) => [...lines, { role: "you", text: message }]);
                   setChatBusy(true);
                   try {
-                    const data = await api<{ reply: string }>("/api/assistant", {
+                    const data = await api<{ reply: string; threadId: string; threads: { id: string; title: string }[] }>("/api/assistant", {
                       method: "POST",
-                      body: JSON.stringify({ message, history, context: askContext }),
+                      body: JSON.stringify({ message, history, context: askContext, threadId }),
                     });
+                    setThreadId(data.threadId);
+                    setThreads(data.threads);
                     setChat((lines) => [...lines, { role: "app", text: data.reply }]);
                     await load();
                   } catch (err) {
@@ -998,7 +1047,7 @@ function NewsList({
     <div className="news-list">
       {items.map((item) => (
         <article key={item.id} className="news-item">
-          <button className="news-stock" onClick={() => onOpen(item.symbol)}>
+          <button className="news-stock" onClick={() => item.symbol !== "WORLD" && onOpen(item.symbol)}>
             <Logo symbol={item.symbol} name={item.name} />
             <span>{item.name}</span>
           </button>

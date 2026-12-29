@@ -13,6 +13,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     items: [
       {
+        en: "Beholdning shows world news beside stock news, sorts both by relevance to the shares you own, and saves assistant chats.",
+        no: "Beholdning viser verdensnyheter ved siden av aksjenyheter, sorterer begge etter relevans for aksjene du eier, og lagrer samtalene med assistenten.",
+      },
+      {
         en: "Beholdning can sort news by relevance to the share price and outlook, and a quiet Ask assistant button opens a new chat from any item.",
         no: "Beholdning kan sortere nyheter etter relevans for kursen og fremtiden, og en liten Spør assistent-knapp åpner en ny samtale fra hva som helst.",
       },

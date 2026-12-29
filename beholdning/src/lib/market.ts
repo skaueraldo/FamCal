@@ -131,6 +131,72 @@ async function googleNews(symbol: string, name: string): Promise<NewsItem[]> {
   return items;
 }
 
+const worldCache: { at: number; value: NewsItem[] } = { at: 0, value: [] };
+
+async function rssItems(url: string, limit: number): Promise<NewsItem[]> {
+  const response = await fetch(url, { headers: { "user-agent": UA, accept: "application/rss+xml" }, cache: "no-store" });
+  if (!response.ok) return [];
+  const xml = await response.text();
+  const items: NewsItem[] = [];
+  for (const block of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const title = decodeXml(block[1].match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? "").trim();
+    const link = decodeXml(block[1].match(/<link>([\s\S]*?)<\/link>/)?.[1] ?? "").trim();
+    const published = Date.parse(block[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1] ?? "");
+    const publisher = decodeXml(block[1].match(/<source[^>]*>([\s\S]*?)<\/source>/)?.[1] ?? "Nyhet").trim();
+    if (!title || !link) continue;
+    items.push({
+      id: link,
+      title,
+      publisher,
+      url: link,
+      published: Number.isFinite(published) ? published : 0,
+      symbol: "WORLD",
+      name: "Verden",
+    });
+    if (items.length >= limit) break;
+  }
+  return items;
+}
+
+export async function getWorldNews(): Promise<NewsItem[]> {
+  if (worldCache.value.length && Date.now() - worldCache.at < 180_000) return worldCache.value;
+  const searches = [
+    "SpaceX OR Starship when:7d",
+    "Claude OR Anthropic OR OpenAI OR \"ny modell\" when:7d",
+    "Nvidia OR oppkjøp OR acquisition OR acquires when:7d",
+    "Cuba OR krig OR war OR sanksjoner OR sanctions when:3d",
+    "strømpris OR elektrisitet OR oljepris OR rente OR \"interest rate\" when:3d",
+  ];
+  const urls = [
+    "https://news.google.com/rss?hl=no&gl=NO&ceid=NO:no",
+    "https://news.google.com/rss/headlines/section/geo/WORLD?hl=en-US&gl=US&ceid=US:en",
+    ...searches.map(
+      (query) =>
+        `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=no&gl=NO&ceid=NO:no`,
+    ),
+    ...searches.map(
+      (query) =>
+        `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`,
+    ),
+  ];
+  const batches = await Promise.all(urls.map((url) => rssItems(url, 12).catch(() => [])));
+  const seen = new Set<string>();
+  const items = batches
+    .flat()
+    .filter((item) => {
+      const key = item.title.toLowerCase();
+      if (seen.has(key) || seen.has(item.id)) return false;
+      seen.add(key);
+      seen.add(item.id);
+      return true;
+    })
+    .sort((a, b) => b.published - a.published)
+    .slice(0, 60);
+  worldCache.at = Date.now();
+  worldCache.value = items;
+  return items;
+}
+
 export async function getNews(symbol: string, name = symbol): Promise<NewsItem[]> {
   const cached = newsCache.get(symbol);
   if (cached && Date.now() - cached.at < 120_000) return cached.value;
