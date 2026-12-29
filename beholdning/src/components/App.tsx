@@ -38,10 +38,11 @@ type State = {
   watchlists: Watchlist[];
   quotes: Record<string, Quote>;
   transactions: Txn[];
+  dividends: Record<string, number>;
   sample: boolean;
 };
 
-type View = "oversikt" | "beholdning" | "lister" | "marked" | "transaksjoner" | "fordeling";
+type View = "oversikt" | "beholdning" | "lister" | "utbytte" | "assistent" | "transaksjoner" | "fordeling";
 type Period = "1d" | "1w" | "1m" | "3m" | "ytd" | "1y" | "5y";
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -59,8 +60,9 @@ const NAV: { id: View; label: string; group: string }[] = [
   { id: "beholdning", label: "Beholdning", group: "Min økonomi" },
   { id: "transaksjoner", label: "Transaksjoner", group: "Min økonomi" },
   { id: "fordeling", label: "Fordeling", group: "Min økonomi" },
+  { id: "utbytte", label: "Utbytte", group: "Min økonomi" },
   { id: "lister", label: "Mine lister", group: "Overvåkning" },
-  { id: "marked", label: "Marked", group: "Overvåkning" },
+  { id: "assistent", label: "Assistent", group: "Overvåkning" },
 ];
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -87,9 +89,12 @@ export function App() {
     index: [],
   });
   const [instrument, setInstrument] = useState<{ quote: Quote; chart: { t: number; v: number }[] } | null>(null);
-  const [market, setMarket] = useState<Quote[]>([]);
-  const [marketLoading, setMarketLoading] = useState(false);
   const [listId, setListId] = useState<string | null>(null);
+  const [chat, setChat] = useState<{ role: "you" | "app"; text: string }[]>([
+    { role: "app", text: "Fortell meg hva som har endret seg. For eksempel «kjøpte 2 Kitron til 98», «utbytte Storebrand 120 kr» eller «tilgjengelig 4871»." },
+  ]);
+  const [draft, setDraft] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string; side?: "buy" | "sell" }>(
     null,
   );
@@ -109,6 +114,10 @@ export function App() {
     const saved = localStorage.getItem("beholdning-theme");
     if (saved === "dark" || saved === "light") setTheme(saved);
     load().catch((err: Error) => setError(err.message));
+    const timer = window.setInterval(() => {
+      load().catch(() => undefined);
+    }, 30000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   useEffect(() => {
@@ -148,15 +157,6 @@ export function App() {
       .catch((err: Error) => setError(err.message));
   }, [symbol, period]);
 
-  useEffect(() => {
-    if (view !== "marked") return;
-    setMarketLoading(true);
-    api<{ rows: Quote[] }>("/api/market")
-      .then((data) => setMarket(data.rows))
-      .catch(() => setMarket([]))
-      .finally(() => setMarketLoading(false));
-  }, [view]);
-
   const rows = useMemo(() => {
     if (!state) return [];
     return state.holdings.map((h) => {
@@ -175,6 +175,7 @@ export function App() {
         pnlPct: cost ? (pnl / cost) * 100 : 0,
         day: q ? h.quantity * q.change : 0,
         dayPct: q?.changePercent ?? 0,
+        dividend: state.dividends?.[h.symbol] ?? 0,
       };
     });
   }, [state]);
@@ -285,11 +286,9 @@ export function App() {
 
         <main className="main">
           {error ? <p className="error">{error}</p> : null}
-          {state.sample ? (
-            <div className="sample">
-              Eksempelportefølje med live kurser. Endre beholdning, lister eller gjør et kjøp for å bruke dine egne tall.
-            </div>
-          ) : null}
+          <div className="sample">
+            Beholdningen følger tallene du har lagt inn. Avkastningen oppdateres med siste kurs mens appen er åpen.
+          </div>
 
           {symbol && instrument ? (
             <Instrument
@@ -359,6 +358,10 @@ export function App() {
                       {signedMoney(rows.reduce((s, r) => s + r.pnl, 0), hide)} kr
                     </strong>
                   </div>
+                  <div className="stat">
+                    <span>Mottatt utbytte</span>
+                    <strong>{money(rows.reduce((s, r) => s + r.dividend, 0), hide)} kr</strong>
+                  </div>
                   <div className="row-actions" style={{ justifyContent: "flex-start", marginTop: 8 }}>
                     <button className="pill ghost" onClick={() => setDialog({ type: "cash", side: "buy" })}>
                       Innskudd
@@ -395,7 +398,7 @@ export function App() {
                       Vis alle
                     </button>
                   </div>
-                  <HoldingsTable rows={rows.slice(0, 5)} hide={hide} onOpen={openSymbol} compact />
+                  <HoldingsTable rows={rows} hide={hide} onOpen={openSymbol} compact />
                 </section>
                 <section className="panel">
                 <div className="panel-h">
@@ -499,42 +502,104 @@ export function App() {
             </section>
           ) : null}
 
-          {!symbol && view === "marked" ? (
+          {!symbol && view === "utbytte" ? (
             <section className="panel">
               <div className="panel-h">
-                <h2>Børsen i dag</h2>
-                <span className="muted">{marketLoading ? "Henter kurser…" : "Oslo Børs, live kurser"}</span>
+                <h2>Utbytte</h2>
+                <button className="pill ghost" onClick={() => setDialog({ type: "dividend" })}>
+                  Registrer utbytte
+                </button>
               </div>
-              {market.length === 0 && !marketLoading ? <div className="empty">Fant ingen kurser akkurat nå.</div> : null}
-              <table>
-                <thead>
-                  <tr>
-                    <th>Navn</th>
-                    <th>Siste</th>
-                    <th>+/- %</th>
-                    <th className="hide-sm">Høy</th>
-                    <th className="hide-sm">Lav</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...market]
-                    .sort((a, b) => b.changePercent - a.changePercent)
-                    .map((q) => (
-                      <tr key={q.symbol} onClick={() => openSymbol(q.symbol)}>
+              <div className="phone-cards">
+                {rows.map((row) => (
+                  <button key={row.symbol} className="stock-card" onClick={() => openSymbol(row.symbol)}>
+                    <span className="stock-card-top">
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small>{row.symbol}</small>
+                      </span>
+                      <span>{money(row.dividend, hide)} kr</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="desk-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Navn</th>
+                      <th>Mottatt utbytte</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.symbol} onClick={() => openSymbol(row.symbol)}>
                         <td>
                           <div className="namecell">
-                            <strong>{q.name}</strong>
-                            <small>{q.symbol}</small>
+                            <strong>{row.name}</strong>
+                            <small>{row.symbol}</small>
                           </div>
                         </td>
-                        <td>{money(q.last)}</td>
-                        <td className={tone(q.changePercent)}>{pct(q.changePercent)}</td>
-                        <td className="hide-sm">{q.dayHigh != null ? money(q.dayHigh) : "–"}</td>
-                        <td className="hide-sm">{q.dayLow != null ? money(q.dayLow) : "–"}</td>
+                        <td>{money(row.dividend, hide)} kr</td>
                       </tr>
                     ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
+              {state.transactions.filter((tx) => tx.kind === "dividend").length === 0 ? (
+                <div className="empty">Ingen utbytter registrert ennå. Legg inn beløpet når det kommer inn på kontoen.</div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {!symbol && view === "assistent" ? (
+            <section className="panel">
+              <div className="panel-h">
+                <h2>Assistent</h2>
+              </div>
+              <div className="panel-b chat">
+                {chat.map((line, index) => (
+                  <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
+                    {line.text}
+                  </p>
+                ))}
+                <form
+                  className="chat-form"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const message = draft.trim();
+                    if (!message || chatBusy) return;
+                    setDraft("");
+                    setChat((lines) => [...lines, { role: "you", text: message }]);
+                    setChatBusy(true);
+                    try {
+                      const data = await api<{ reply: string }>("/api/assistant", {
+                        method: "POST",
+                        body: JSON.stringify({ message }),
+                      });
+                      setChat((lines) => [...lines, { role: "app", text: data.reply }]);
+                      await load();
+                    } catch (err) {
+                      setChat((lines) => [
+                        ...lines,
+                        { role: "app", text: err instanceof Error ? err.message : "Kunne ikke oppdatere." },
+                      ]);
+                    } finally {
+                      setChatBusy(false);
+                    }
+                  }}
+                >
+                  <input
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder="Skriv en endring"
+                    aria-label="Melding til assistenten"
+                  />
+                  <button className="pill buy" disabled={chatBusy}>
+                    Send
+                  </button>
+                </form>
+              </div>
             </section>
           ) : null}
 
@@ -543,6 +608,22 @@ export function App() {
               <div className="panel-h">
                 <h2>Transaksjoner</h2>
               </div>
+              <div className="phone-cards">
+                {state.transactions.map((tx) => (
+                  <button key={tx.id} className="stock-card" onClick={() => tx.symbol && openSymbol(tx.symbol)}>
+                    <span className="stock-card-top">
+                      <span>
+                        <strong>{labelKind(tx.kind)}</strong>
+                        <small>
+                          {tx.name ?? "Konto"} · {when(tx.created_at)}
+                        </small>
+                      </span>
+                      <span className={tone(tx.amount)}>{signedMoney(tx.amount, hide)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="desk-table">
               <table>
                 <thead>
                   <tr>
@@ -567,6 +648,7 @@ export function App() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </section>
           ) : null}
 
@@ -610,8 +692,8 @@ export function App() {
             ["oversikt", "Oversikt"],
             ["beholdning", "Beholdning"],
             ["lister", "Lister"],
-            ["marked", "Marked"],
-            ["transaksjoner", "Mer"],
+            ["utbytte", "Utbytte"],
+            ["assistent", "Assistent"],
           ] as [View, string][]
         ).map(([id, label]) => (
           <button
@@ -655,6 +737,8 @@ function labelKind(kind: string) {
   if (kind === "sell") return "Salg";
   if (kind === "deposit") return "Innskudd";
   if (kind === "withdraw") return "Uttak";
+  if (kind === "dividend") return "Utbytte";
+  if (kind === "open") return "Registrert";
   return kind;
 }
 
@@ -666,7 +750,7 @@ function HoldingsTable({
   onSell,
   compact,
 }: {
-  rows: Array<Holding & { last: number; marketValue: number; pnl: number; pnlPct: number; dayPct: number; quote?: Quote }>;
+  rows: Array<Holding & { last: number; marketValue: number; pnl: number; pnlPct: number; dayPct: number; dividend?: number; quote?: Quote }>;
   hide: boolean;
   onOpen: (symbol: string) => void;
   onBuy?: (symbol: string, name: string) => void;
@@ -675,6 +759,38 @@ function HoldingsTable({
 }) {
   if (rows.length === 0) return <div className="empty">Ingen aksjer i beholdningen ennå.</div>;
   return (
+    <>
+    <div className="phone-cards">
+      {rows.map((row) => (
+        <div key={row.symbol} className="stock-card" onClick={() => onOpen(row.symbol)}>
+          <div className="stock-card-top">
+            <span>
+              <strong>{row.name}</strong>
+              <small>
+                {qty(row.quantity)} stk · {money(row.last)}
+              </small>
+            </span>
+            <span className={tone(row.pnlPct)}>{pct(row.pnlPct)}</span>
+          </div>
+          <div className="stock-card-meta">
+            <span>Verdi {money(row.marketValue, hide)}</span>
+            <span>Utbytte {money(row.dividend ?? 0, hide)}</span>
+            <span className={tone(row.dayPct)}>I dag {pct(row.dayPct)}</span>
+          </div>
+          {onBuy ? (
+            <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+              <button className="pill buy" onClick={() => onBuy(row.symbol, row.name)}>
+                Kjøp
+              </button>
+              <button className="pill sell" onClick={() => onSell?.(row.symbol, row.name)}>
+                Selg
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </div>
+    <div className="desk-table">
     <table>
       <thead>
         <tr>
@@ -685,6 +801,7 @@ function HoldingsTable({
           {!compact ? <th className="hide-sm">GAV</th> : null}
           <th>Verdi</th>
           <th>Avkast.</th>
+          <th>Utbytte</th>
           {onBuy ? <th></th> : null}
         </tr>
       </thead>
@@ -705,6 +822,7 @@ function HoldingsTable({
             {!compact ? <td className="hide-sm">{money(row.gav)}</td> : null}
             <td>{money(row.marketValue, hide)}</td>
             <td className={tone(row.pnl)}>{pct(row.pnlPct)}</td>
+            <td>{money(row.dividend ?? 0, hide)}</td>
             {onBuy ? (
               <td onClick={(e) => e.stopPropagation()}>
                 <div className="row-actions">
@@ -721,6 +839,8 @@ function HoldingsTable({
         ))}
       </tbody>
     </table>
+    </div>
+    </>
   );
 }
 
@@ -737,6 +857,38 @@ function WatchTable({
 }) {
   if (items.length === 0) return <div className="empty">Listen er tom. Søk opp en aksje og følg den.</div>;
   return (
+    <>
+    <div className="phone-cards">
+      {items.map((item) => {
+        const q = quotes[item.symbol];
+        return (
+          <div key={item.symbol} className="stock-card" onClick={() => onOpen(item.symbol)}>
+            <div className="stock-card-top">
+              <span>
+                <strong>{item.name}</strong>
+                <small>{item.symbol}</small>
+              </span>
+              <span className={tone(q?.changePercent ?? 0)}>{q ? pct(q.changePercent) : "–"}</span>
+            </div>
+            <div className="stock-card-meta">
+              <span>Siste {q ? money(q.last) : "–"}</span>
+              {onRemove ? (
+                <button
+                  className="pill ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRemove(item.symbol);
+                  }}
+                >
+                  Fjern
+                </button>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+    <div className="desk-table">
     <table>
       <thead>
         <tr>
@@ -773,6 +925,8 @@ function WatchTable({
         })}
       </tbody>
     </table>
+    </div>
+    </>
   );
 }
 
@@ -943,7 +1097,7 @@ function Dialog({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!symbol || dialog.symbol || (dialog.type !== "trade" && dialog.type !== "holding" && dialog.type !== "watch")) return;
+    if (!symbol || dialog.symbol || (dialog.type !== "trade" && dialog.type !== "holding" && dialog.type !== "watch" && dialog.type !== "dividend")) return;
     const handle = setTimeout(() => {
       api<{ hits: { symbol: string; name: string }[] }>(`/api/search?q=${encodeURIComponent(symbol)}`)
         .then((data) => setHits(data.hits))
@@ -982,6 +1136,15 @@ function Dialog({
           method: "POST",
           body: JSON.stringify({ kind: "deposit", amount: Number(amount.replace(",", ".")) }),
         });
+      } else if (dialog.type === "dividend") {
+        await api("/api/dividend", {
+          method: "POST",
+          body: JSON.stringify({
+            symbol,
+            name,
+            amount: Number(amount.replace(",", ".")),
+          }),
+        });
       } else if (dialog.type === "list") {
         await api("/api/watch", { method: "POST", body: JSON.stringify({ action: "create", name: listName }) });
       } else if (dialog.type === "rename") {
@@ -1012,6 +1175,8 @@ function Dialog({
         ? "Registrer beholdning"
         : dialog.type === "cash"
           ? "Innskudd"
+          : dialog.type === "dividend"
+            ? "Registrer utbytte"
           : dialog.type === "list"
             ? "Ny liste"
             : dialog.type === "rename"
@@ -1023,7 +1188,7 @@ function Dialog({
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{title}</h2>
         {error ? <p className="error">{error}</p> : null}
-        {dialog.type === "trade" || dialog.type === "holding" || dialog.type === "watch" ? (
+        {dialog.type === "trade" || dialog.type === "holding" || dialog.type === "watch" || dialog.type === "dividend" ? (
           <>
             <div className="field">
               <label>Aksje</label>
@@ -1073,9 +1238,9 @@ function Dialog({
             <input value={gav} onChange={(e) => setGav(e.target.value)} />
           </div>
         ) : null}
-        {dialog.type === "cash" ? (
+        {dialog.type === "cash" || dialog.type === "dividend" ? (
           <div className="field">
-            <label>Beløp (tilgjengelig {money(cash)} kr)</label>
+            <label>{dialog.type === "dividend" ? "Utbytte i kroner" : `Beløp (tilgjengelig ${money(cash)} kr)`}</label>
             <input value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
         ) : null}

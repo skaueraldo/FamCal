@@ -42,7 +42,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
+html, body { margin: 0; min-height: 100%; overflow-x: hidden; max-width: 100%; }
 body {
   font-family: "Schibsted Grotesk", "Segoe UI", sans-serif;
   background: var(--bg);
@@ -351,7 +351,7 @@ tbody tr:hover { background: var(--bg); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .error { color: var(--down); margin: 0 0 8px; }
 
-.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: 12px; overflow: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: 12px; overflow: visible; }
 .tabs button {
   border: 0;
   background: transparent;
@@ -386,19 +386,58 @@ tbody tr:hover { background: var(--bg); }
 .muted { color: var(--muted); }
 .empty { padding: 28px 8px; color: var(--muted); text-align: center; }
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.phone-cards { display: none; }
+.desk-table { display: block; }
+.stock-card {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.stock-card-top, .stock-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+.stock-card small { display: block; color: var(--muted); }
+.stock-card-meta { color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+.chat { display: grid; gap: 8px; }
+.bubble { margin: 0; padding: 10px 12px; background: var(--bg); }
+.bubble.you { background: var(--accent-weak); }
+.chat-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.chat-form input {
+  height: 42px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  padding: 0 10px;
+  min-width: 0;
+}
 
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .nav { display: none; }
   .bottom { display: grid; }
-  .main { padding: 16px 14px 120px; }
+  .main { padding: 16px 14px 140px; }
   .row-actions .pill { padding: 6px 10px; }
   .hero, .split, .keys { grid-template-columns: 1fr; }
   .equity { font-size: 32px; }
   .hide-sm { display: none; }
   .bar-row { grid-template-columns: 1fr 70px; }
   .bar-row .track { grid-column: 1 / -1; }
-  .top { padding: 0 12px; }
+  .top { padding: 8px 12px; flex-wrap: wrap; height: auto; }
+  .app { grid-template-rows: auto 1fr; }
+  .search { max-width: none; flex: 1 1 100%; order: 3; }
   .account-chip { display: none; }
-  table { font-size: 13px; }
+  .phone-cards { display: grid; }
+  .desk-table { display: none; }
+  .instrument-top { flex-direction: column; }
+  .panel-h { flex-wrap: wrap; }
+  .bottom { grid-template-columns: repeat(5, 1fr); padding-bottom: env(safe-area-inset-bottom); }
+  .bottom button { min-height: 48px; }
+  .pill, .icon-btn { min-height: 40px; }
 }

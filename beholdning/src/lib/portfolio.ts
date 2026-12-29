@@ -31,7 +31,17 @@ export type Account = {
   cash: number;
   hide_balances: boolean;
   seeded: boolean;
+  seed_version: number;
 };
+
+const USER_HOLDINGS = [
+  { symbol: "DNB.OL", name: "DNB Bank", quantity: 1, gav: 304.8144 },
+  { symbol: "ENDUR.OL", name: "Endúr", quantity: 1, gav: 108.1396 },
+  { symbol: "KIT.OL", name: "Kitron", quantity: 10, gav: 99.1819 },
+  { symbol: "KOG.OL", name: "Kongsberg Gruppen", quantity: 2, gav: 295.1963 },
+  { symbol: "NHY.OL", name: "Norsk Hydro", quantity: 1, gav: 89.8605 },
+  { symbol: "STB.OL", name: "Storebrand", quantity: 2, gav: 179.3818 },
+];
 
 function n(value: unknown): number {
   return typeof value === "number" ? value : Number(value);
@@ -39,84 +49,57 @@ function n(value: unknown): number {
 
 export async function ensureAccount(owner: string): Promise<Account> {
   const rows = await sql<Account>(
-    "select name, cash, hide_balances, seeded from accounts where owner = $1",
+    "select name, cash, hide_balances, seeded, seed_version from accounts where owner = $1",
     [owner],
   );
   if (rows[0]) {
-    return {
+    const account = {
       name: rows[0].name,
       cash: n(rows[0].cash),
       hide_balances: Boolean(rows[0].hide_balances),
       seeded: Boolean(rows[0].seeded),
+      seed_version: n(rows[0].seed_version ?? 1),
     };
+    if (account.seed_version < 2) {
+      await replaceSampleIfUntouched(owner);
+      return ensureAccount(owner);
+    }
+    return account;
   }
-  await sql("insert into accounts (owner, cash, seeded) values ($1, $2, false)", [owner, 0]);
-  await seedSample(owner);
+  await sql("insert into accounts (owner, cash, seeded, seed_version) values ($1, $2, false, 1)", [owner, 0]);
+  await seedUserPortfolio(owner);
   return ensureAccount(owner);
 }
 
-async function seedSample(owner: string): Promise<void> {
-  const holdings = [
-    { symbol: "EQNR.OL", name: "Equinor", quantity: 42, gav: 312.4 },
-    { symbol: "DNB.OL", name: "DNB Bank", quantity: 55, gav: 248.1 },
-    { symbol: "KOG.OL", name: "Kongsberg Gruppen", quantity: 18, gav: 986.0 },
-    { symbol: "NHY.OL", name: "Norsk Hydro", quantity: 90, gav: 62.35 },
-    { symbol: "MOWI.OL", name: "Mowi", quantity: 36, gav: 188.7 },
-    { symbol: "ORK.OL", name: "Orkla", quantity: 70, gav: 78.2 },
-  ];
-  await sql("update accounts set cash = $2, seeded = true where owner = $1", [owner, 28450]);
-  for (const h of holdings) {
+async function replaceSampleIfUntouched(owner: string): Promise<void> {
+  const holdings = await getHoldings(owner);
+  const symbols = new Set(holdings.map((h) => h.symbol));
+  const looksLikeSample = symbols.has("EQNR.OL") || symbols.has("MOWI.OL") || symbols.has("ORK.OL");
+  if (looksLikeSample) {
+    await sql("delete from watchlist_items where list_id in (select id from watchlists where owner = $1)", [owner]);
+    await sql("delete from watchlists where owner = $1", [owner]);
+    await sql("delete from holdings where owner = $1", [owner]);
+    await sql("delete from transactions where owner = $1", [owner]);
+    await seedUserPortfolio(owner);
+    return;
+  }
+  await sql("update accounts set seed_version = 2 where owner = $1", [owner]);
+}
+
+async function seedUserPortfolio(owner: string): Promise<void> {
+  await sql("update accounts set cash = $2, seeded = false, seed_version = 2 where owner = $1", [owner, 4871]);
+  for (const h of USER_HOLDINGS) {
     await sql(
       "insert into holdings (owner, symbol, name, quantity, gav) values ($1, $2, $3, $4, $5)",
       [owner, h.symbol, h.name, h.quantity, h.gav],
     );
     await sql(
-      "insert into transactions (id, owner, kind, symbol, name, quantity, price, amount) values ($1,$2,'buy',$3,$4,$5,$6,$7)",
-      [newId(), owner, h.symbol, h.name, h.quantity, h.gav, -(h.quantity * h.gav)],
+      "insert into transactions (id, owner, kind, symbol, name, quantity, price, amount) values ($1,$2,'open',$3,$4,$5,$6,$7)",
+      [newId(), owner, h.symbol, h.name, h.quantity, h.gav, 0],
     );
   }
-  await sql(
-    "insert into transactions (id, owner, kind, amount) values ($1, $2, 'deposit', $3)",
-    [newId(), owner, 120000],
-  );
-
-  const lists = [
-    {
-      name: "Mine aksjer",
-      items: [
-        { symbol: "AKER.OL", name: "Aker" },
-        { symbol: "TEL.OL", name: "Telenor" },
-        { symbol: "YAR.OL", name: "Yara International" },
-        { symbol: "SALM.OL", name: "SalMar" },
-        { symbol: "AKRBP.OL", name: "Aker BP" },
-      ],
-    },
-    {
-      name: "Utbytte",
-      items: [
-        { symbol: "DNB.OL", name: "DNB Bank" },
-        { symbol: "STB.OL", name: "Storebrand" },
-        { symbol: "GJF.OL", name: "Gjensidige Forsikring" },
-      ],
-    },
-  ];
-  let order = 0;
-  for (const list of lists) {
-    const id = newId();
-    await sql("insert into watchlists (id, owner, name, sort_order) values ($1, $2, $3, $4)", [
-      id,
-      owner,
-      list.name,
-      order++,
-    ]);
-    for (const item of list.items) {
-      await sql("insert into watchlist_items (list_id, symbol, name) values ($1, $2, $3)", [
-        id,
-        item.symbol,
-        item.name,
-      ]);
-    }
-  }
+  const id = newId();
+  await sql("insert into watchlists (id, owner, name, sort_order) values ($1, $2, $3, 0)", [id, owner, "Mine aksjer"]);
 }
 
 export async function getHoldings(owner: string): Promise<HoldingRow[]> {
@@ -172,7 +155,60 @@ export async function snapshot(owner: string) {
     "OSEBX.OL",
   ];
   const quotes = await getQuotes(symbols);
-  return { account, holdings, watchlists, quotes, sample: account.seeded };
+  const dividends = await getDividendTotals(owner);
+  return { account, holdings, watchlists, quotes, dividends, sample: false };
+}
+
+export async function getDividendTotals(owner: string): Promise<Record<string, number>> {
+  const rows = await sql<{ symbol: string | null; total: number }>(
+    `select symbol, coalesce(sum(amount), 0) as total
+     from transactions
+     where owner = $1 and kind = 'dividend'
+     group by symbol`,
+    [owner],
+  );
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    if (row.symbol) out[row.symbol] = n(row.total);
+  }
+  return out;
+}
+
+export async function recordDividend(
+  owner: string,
+  input: { symbol: string; name: string; amount: number },
+): Promise<void> {
+  await ensureAccount(owner);
+  if (!(input.amount > 0)) throw new Error("Utbyttet må være større enn null.");
+  await sql("update accounts set cash = cash + $2 where owner = $1", [owner, input.amount]);
+  await sql(
+    "insert into transactions (id, owner, kind, symbol, name, amount) values ($1, $2, 'dividend', $3, $4, $5)",
+    [newId(), owner, input.symbol, input.name, input.amount],
+  );
+}
+
+export async function setCash(owner: string, cash: number): Promise<void> {
+  await ensureAccount(owner);
+  if (!(cash >= 0)) throw new Error("Beløpet kan ikke være negativt.");
+  const account = await ensureAccount(owner);
+  const delta = cash - account.cash;
+  await sql("update accounts set cash = $2 where owner = $1", [owner, cash]);
+  if (Math.abs(delta) > 0.001) {
+    await sql("insert into transactions (id, owner, kind, amount) values ($1, $2, $3, $4)", [
+      newId(),
+      owner,
+      delta > 0 ? "deposit" : "withdraw",
+      delta,
+    ]);
+  }
+}
+
+export async function setReturn(owner: string, symbol: string, returnPct: number, last: number): Promise<void> {
+  const holding = (await getHoldings(owner)).find((h) => h.symbol === symbol);
+  if (!holding) throw new Error("Du eier ikke den aksjen.");
+  const gav = last / (1 + returnPct / 100);
+  if (!(gav > 0)) throw new Error("Avkastningen gir ugyldig GAV.");
+  await sql("update holdings set gav = $3 where owner = $1 and symbol = $2", [owner, symbol, gav]);
 }
 
 export async function setHide(owner: string, hide: boolean): Promise<void> {

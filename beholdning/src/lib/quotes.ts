@@ -208,21 +208,3 @@ export async function searchSymbols(query: string): Promise<SearchHit[]> {
   return unique;
 }
 
-export const MARKET_SYMBOLS = [
-  "OSEBX.OL",
-  "EQNR.OL",
-  "DNB.OL",
-  "KOG.OL",
-  "NHY.OL",
-  "MOWI.OL",
-  "TEL.OL",
-  "AKER.OL",
-  "YAR.OL",
-  "ORK.OL",
-  "SALM.OL",
-  "AKRBP.OL",
-  "SUBC.OL",
-  "GJF.OL",
-  "STB.OL",
-  "TOM.OL",
-];
