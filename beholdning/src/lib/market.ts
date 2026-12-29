@@ -197,6 +197,15 @@ export async function getWorldNews(): Promise<NewsItem[]> {
   return items;
 }
 
+export async function searchNews(query: string): Promise<NewsItem[]> {
+  const clean = query.replace(/["\n]/g, " ").trim().slice(0, 140);
+  if (!clean) return [];
+  return rssItems(
+    `https://news.google.com/rss/search?q=${encodeURIComponent(`${clean} when:14d`)}&hl=no&gl=NO&ceid=NO:no`,
+    8,
+  );
+}
+
 export async function getNews(symbol: string, name = symbol): Promise<NewsItem[]> {
   const cached = newsCache.get(symbol);
   if (cached && Date.now() - cached.at < 120_000) return cached.value;

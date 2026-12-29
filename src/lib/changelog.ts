@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-30",
+    items: [
+      {
+        en: "The Beholdning assistant reads articles, explains them with links, and uses a ChatGPT-style chat screen.",
+        no: "Assistenten i Beholdning leser artikler, forklarer dem med lenker og har et chat-oppsett som ChatGPT.",
+      },
+    ],
+  },
+  {
     date: "2026-12-29",
     items: [
       {
