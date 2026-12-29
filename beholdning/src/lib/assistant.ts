@@ -1,5 +1,6 @@
 import { aiConfigured, complete } from "./ai";
-import { getWorldNews, type NewsItem } from "./market";
+import { readDeeper, resolveNewsUrl } from "./articles";
+import { getNews, getWorldNews, type NewsItem } from "./market";
 import { recentMemory, remember, rememberedToday } from "./memory";
 import {
   ensureAccount,
@@ -226,9 +227,172 @@ export async function rankNews(
   }
 }
 
-function localChat(message: string, context: AskContext | null, brief: string, holdings: Awaited<ReturnType<typeof getHoldings>>): string {
+async function gatherArticles(owner: string, message: string, context: AskContext | null) {
+  const holdings = await getHoldings(owner);
+  const named = holdings.filter((holding) => message.toLowerCase().includes(holding.name.toLowerCase().split(" ")[0]) || (context?.symbol && holding.symbol === context.symbol));
+  const targets = named.length ? named : holdings;
+  const company = (await Promise.all(targets.map((holding) => getNews(holding.symbol, holding.name).catch(() => [])))).flat();
+  const world = await getWorldNews().catch(() => []);
+  const pool = [...company, ...world];
+  if (context?.title) {
+    pool.unshift({
+      id: context.detail || context.title,
+      title: context.title,
+      publisher: "",
+      url: context.detail.startsWith("http") ? context.detail : "",
+      published: Date.now(),
+      symbol: context.symbol ?? "WORLD",
+      name: context.title,
+    });
+  }
+  const ranked = pool
+    .map((item) => {
+      const linked = scoreForHoldings(item, holdings);
+      const direct = localRank(item, null);
+      const relevance = item.symbol === "WORLD" || item.symbol === "" ? linked.score : Math.max(linked.score, direct.score);
+      return { ...item, relevance, why: linked.score >= direct.score || item.symbol === "WORLD" ? linked.why : direct.why };
+    })
+    .filter((item) => item.url.startsWith("http"))
+    .sort((a, b) => b.relevance - a.relevance || b.published - a.published);
+  const companies = ranked.filter((item) => item.symbol !== "WORLD");
+  const worldHits = ranked.filter((item) => item.symbol === "WORLD" && item.relevance >= 28);
+  const picked: typeof ranked = [];
+  const seen = new Set<string>();
+  const take = (pool: typeof ranked, limit: number, cap: number) => {
+    const perSymbol = new Map<string, number>();
+    for (const item of pool) {
+      if (picked.length >= limit) break;
+      const key = item.title.toLowerCase();
+      if (seen.has(key) || picked.some((row) => row.url === item.url)) continue;
+      const bucket = item.symbol || "WORLD";
+      const used = perSymbol.get(bucket) ?? 0;
+      if (used >= cap) continue;
+      seen.add(key);
+      perSymbol.set(bucket, used + 1);
+      picked.push(item);
+    }
+  };
+  take(companies, 4, 1);
+  take(worldHits, 6, 2);
+  take(companies, 6, 2);
+  const resolved = await Promise.all(
+    picked.map(async (item) => ({ ...item, url: await resolveNewsUrl(item.url).catch(() => item.url) })),
+  );
+  return resolved;
+}
+
+function cleanTitle(title: string): string {
+  return title.replace(/\s+[-–|]\s+[^-–|]+$/, "").replace(/\u200e/g, "").trim();
+}
+
+function articleLines(items: Array<NewsItem & { relevance: number; why: string }>): string {
+  return items
+    .map((item, index) => `${index + 1}. [${cleanTitle(item.title)}](${item.url})\n${item.publisher || "Kilde"}. ${item.why}.`)
+    .join("\n\n");
+}
+
+function asksForNews(message: string): boolean {
+  return /artik|nyhet|relevant|lenke|kilde|hva skjer|marked|verden|dypere|undersøk|undersok/i.test(message);
+}
+
+function wantsDepth(message: string): boolean {
+  return /dypere|undersøk|undersok|les |forklar|hva betyr|gå inn|ga inn|nummer|den første|den forste|den andre/i.test(message);
+}
+
+function linksIn(text: string): string[] {
+  return [...text.matchAll(/https?:\/\/[^\s)]+/g)].map((match) => match[0]);
+}
+
+function pickArticle(
+  message: string,
+  history: ChatTurn[],
+  articles: Array<NewsItem & { relevance: number; why: string }>,
+): (NewsItem & { relevance: number; why: string }) | null {
+  const previous = [...history].reverse().find((turn) => turn.role === "app")?.text ?? "";
+  const previousLinks = linksIn(previous);
+  const numbered = message.match(/\b([1-6])\b/);
+  const ordinal = /første|forste|første/i.test(message) ? 0 : /andre/i.test(message) ? 1 : /tredje/i.test(message) ? 2 : numbered ? Number(numbered[1]) - 1 : -1;
+  if (ordinal >= 0 && previousLinks[ordinal]) {
+    const url = previousLinks[ordinal];
+    const hit = articles.find((item) => item.url === url);
+    if (hit) return hit;
+    const line = previous.split("\n").find((row) => row.includes(url)) ?? "";
+    const title = line.match(/\[([^\]]+)\]/)?.[1] || "Artikkel";
+    return {
+      id: url,
+      title,
+      publisher: "",
+      url,
+      published: Date.now(),
+      symbol: "",
+      name: title,
+      relevance: 0,
+      why: "du ba meg gå dypere inn i denne saken",
+    };
+  }
+  const named = articles.find((item) => message.toLowerCase().includes(cleanTitle(item.title).slice(0, 28).toLowerCase()));
+  return named ?? articles[0] ?? null;
+}
+
+async function deeperReply(
+  article: NewsItem & { relevance: number; why: string },
+  brief: string,
+): Promise<string> {
+  const read = await readDeeper(article);
+  const holding = article.symbol ? brief.split("\n").find((line) => line.includes(`(${article.symbol})`)) : null;
+  const body = read.main.text
+    ? read.main.text.split(/\n+/).slice(0, 6).join("\n\n")
+    : "Jeg fikk ikke lest brødteksten, så vurderingen bygger på overskriften og koblingen til aksjene dine.";
+  const others = read.others
+    .map((item) => `[${cleanTitle(item.title)}](${item.url})\n${item.text.split(/\n+/)[0] ?? ""}`)
+    .join("\n\n");
+  return [
+    `Jeg åpnet [${cleanTitle(read.main.title)}](${read.main.url})${read.main.publisher ? ` hos ${read.main.publisher}` : ""}.`,
+    body,
+    read.main.thin ? "Resten av saken ser ut til å ligge bak betalingsmur eller krever innlogging, så jeg bygger på det som faktisk sto åpent." : "",
+    `Hvorfor det betyr noe: ${article.why}. ${holding ? `I beholdningen din står det slik: ${holding}.` : "Jeg kobler saken til aksjene du eier, ikke bare til at overskriften er stor."}`,
+    others ? `Andre kilder jeg leste:\n\n${others}` : "",
+    `Lenke: ${read.main.url}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+async function localChat(
+  message: string,
+  context: AskContext | null,
+  brief: string,
+  holdings: Awaited<ReturnType<typeof getHoldings>>,
+  articles: Array<NewsItem & { relevance: number; why: string }>,
+  history: ChatTurn[],
+): Promise<string> {
+  if (wantsDepth(message) || context?.kind === "nyhet") {
+    const article = pickArticle(message, history, articles);
+    if (article && (wantsDepth(message) || context?.kind === "nyhet")) return deeperReply(article, brief);
+  }
+  if (asksForNews(message)) {
+    if (!articles.length) return "Jeg fant ingen artikler med lenke akkurat nå. Prøv igjen om litt.";
+    return `Jeg gikk gjennom nyhetene og plukket sakene som treffer aksjene du eier.\n\n${articleLines(articles)}\n\nSi for eksempel «gå dypere i den første», så åpner jeg artikkelen og leser den.`;
+  }
+  if (/hva har skjedd|hvordan går|hvordan gar|i dag/i.test(message)) {
+    const moves = brief.split("\n").slice(1).join("\n");
+    return `Slik ligger aksjene dine an nå:\n\n${moves}\n\n${articles.length ? `Sakene som betyr mest:\n\n${articleLines(articles.slice(0, 3))}` : "Jeg fant ingen fersk artikkel med lenke akkurat nå."}`;
+  }
+  if (/beholdning|portefølje|portefolje|hva eier jeg/i.test(message)) {
+    return `Dette er beholdningen din nå:\n\n${brief}`;
+  }
+  const stock = holdings.find((holding) => message.toLowerCase().includes(holding.name.toLowerCase().split(" ")[0]));
+  if (stock) {
+    const line = brief.split("\n").find((row) => row.includes(`(${stock.symbol})`));
+    const related = articles.filter((item) => item.symbol === stock.symbol).slice(0, 3);
+    return `${line ?? stock.name}\n\n${related.length ? `Dette er de ferskeste sakene jeg fant:\n\n${articleLines(related)}` : "Jeg fant ingen fersk artikkel med lenke om selskapet akkurat nå."}`;
+  }
+  if (/^(hei|hallo|heisann)\b/i.test(message)) {
+    return "Hei. Spør om en aksje, be om de mest relevante artiklene, eller be meg gå dypere inn i en sak.";
+  }
   if (!context) {
-    return `Jeg kan svare ut fra kontoen din.\n\n${brief}\n\nDu spurte: ${message}`;
+    const top = articles[0];
+    return `${top ? `Det jeg ville lest først er [${cleanTitle(top.title)}](${top.url}). ${top.why}.\n\n` : ""}Jeg kan forklare en aksje, hente artikler med lenke, eller lese en sak grundigere.`;
   }
   const item = {
     id: "chat",
@@ -246,7 +410,8 @@ function localChat(message: string, context: AskContext | null, brief: string, h
     ? brief.split("\n").find((line) => line.includes(`(${context.symbol})`))
     : null;
   const weight = ranked.score >= 50 ? "Dette er verdt å følge for kursen." : "Dette ser ut til å bety mindre for kursen på kort sikt.";
-  return `${context.title}\n\n${ranked.why[0].toUpperCase()}${ranked.why.slice(1)}. Jeg vurderer relevansen for kursen og fremtiden til ${ranked.score} av 100. ${weight}\n\n${holding ? `${holding}\n\n` : ""}Du kan spørre videre om risiko, kurs eller hva dette kan bety fremover.`;
+  const link = context.detail.startsWith("http") ? `\n\n[${context.title}](${context.detail})` : "";
+  return `${context.title}${link}\n\n${ranked.why[0].toUpperCase()}${ranked.why.slice(1)}. Jeg vurderer relevansen for kursen og fremtiden til ${ranked.score} av 100. ${weight}\n\n${holding ? `${holding}\n\n` : ""}Du kan spørre videre om risiko, kurs eller hva dette kan bety fremover.`;
 }
 
 export async function chatAssistant(
@@ -261,16 +426,13 @@ export async function chatAssistant(
   }
   const brief = await portfolioBrief(owner);
   const memory = await recentMemory(owner);
-  const world = await getWorldNews().catch(() => []);
   const holdings = await getHoldings(owner);
-  const worldBrief = world
-    .map((item) => ({ item, rank: scoreForHoldings(item, holdings) }))
-    .sort((a, b) => b.rank.score - a.rank.score)
-    .slice(0, 8)
-    .map((row) => `${row.item.title} (${row.rank.why})`)
-    .join("\n");
+  const articles = await gatherArticles(owner, message, input.context);
+  const worldBrief = articles
+    .map((item) => `${item.title}\n${item.why}\n${item.url}`)
+    .join("\n\n");
   if (!aiConfigured()) {
-    const reply = localChat(message, input.context, brief, holdings);
+    const reply = await localChat(message, input.context, brief, holdings, articles, input.history);
     await remember(owner, "chat", `${message} — ${reply.split("\n")[0]}`);
     return reply;
   }
@@ -281,21 +443,38 @@ export async function chatAssistant(
   const context = input.context
     ? `Brukeren startet samtalen fra ${input.context.kind}: ${input.context.title}. ${input.context.detail}`
     : "Brukeren snakker med assistenten uten et bestemt utgangspunkt.";
-  const reply = await complete([
-    {
-      role: "system",
-      content:
-        "Du er aksjeassistenten i den private appen Beholdning. Svar på norsk, som en vanlig chatbot, med vekt på aksjer, kurser, eierskap, sektorer og verdenshendelser. Bruk bare kurser og beholdning som står i konteksten. Ikke finn på tall eller eierskap. Bruk lagrede samtaler og tidligere observasjoner når de er relevante. Si når noe er usikkert. Du endrer ikke beholdningen selv.",
-    },
-    {
-      role: "user",
-      content: `Konto:\n${brief}\n\nVerdensnyheter:\n${worldBrief || "Ingen"}\n\nHusket:\n${memory.join("\n") || "Ingenting ennå"}\n\n${context}`,
-    },
-    ...history,
-    { role: "user", content: message },
-  ]);
-  await remember(owner, "chat", `${message}`.slice(0, 240));
-  return reply;
+  let reading = "";
+  if (wantsDepth(message) || input.context?.kind === "nyhet") {
+    const article = pickArticle(message, input.history, articles);
+    if (article) {
+      const read = await readDeeper(article).catch(() => null);
+      if (read) {
+        reading = `Lest artikkel:\n${read.main.title}\n${read.main.url}\n${read.main.text}\n\nAndre kilder:\n${read.others.map((item) => `${item.title}\n${item.url}\n${item.text}`).join("\n\n")}`;
+      }
+    }
+  }
+  try {
+    const reply = await complete([
+      {
+        role: "system",
+        content:
+          "Du er en vanlig chatbot, på nivå med ChatGPT, med særlig kunnskap om brukerens aksjer. Svar på norsk, naturlig og så dypt som spørsmålet krever. Svar på det brukeren faktisk spør om. Ikke ramse opp beholdningen med mindre brukeren spør om den. Når spørsmålet gjelder nyheter, artikler eller markedet, undersøk kildene, forklar sammenhengen med aksjene, og gi klikkbare lenker til artiklene. Bruk bare kurser og beholdning som står i konteksten. Ikke finn på tall, eierskap eller lenker. Si når noe er usikkert. Du endrer ikke beholdningen selv.",
+      },
+      {
+        role: "user",
+        content: `Konto:\n${brief}\n\nArtikler med lenker:\n${worldBrief || "Ingen"}\n\n${reading ? `${reading}\n\n` : ""}Husket:\n${memory.join("\n") || "Ingenting ennå"}\n\n${context}`,
+      },
+      ...history,
+      { role: "user", content: message },
+    ], { search: true });
+    await remember(owner, "chat", `${message}`.slice(0, 240));
+    if (/https?:\/\//.test(reply) || !asksForNews(message)) return reply;
+    return `${reply}\n\n${articleLines(articles)}`;
+  } catch {
+    const reply = await localChat(message, input.context, brief, holdings, articles, input.history);
+    await remember(owner, "chat", `${message} — ${reply.split("\n")[0]}`);
+    return reply;
+  }
 }
 
 export async function learnFromMarket(owner: string): Promise<void> {

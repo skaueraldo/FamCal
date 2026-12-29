@@ -54,7 +54,10 @@ export async function POST(request: Request) {
     }
     const context = contextOf(body?.context);
     let threadId = typeof body?.threadId === "string" ? body.threadId : "";
-    if (!threadId) threadId = await createThread(owner, context?.title ?? "Samtale", context ? JSON.stringify(context) : null);
+    if (!threadId) {
+      const title = (body?.message ?? "").trim().slice(0, 60) || context?.title || "Ny samtale";
+      threadId = await createThread(owner, title, context ? JSON.stringify(context) : null);
+    }
     const message = body?.message ?? "";
     const history = historyOf(body?.history);
     await appendMessage(owner, threadId, "you", message.trim() || "Hva betyr dette for kursen og fremtiden?");

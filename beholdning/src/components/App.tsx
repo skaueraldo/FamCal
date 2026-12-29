@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart, RangeBrush, type Point } from "./Chart";
 import { money, pct, qty, signedMoney, tone, when } from "@/lib/format";
 
@@ -153,6 +153,32 @@ function SectionIcon({ name }: { name: string }) {
   );
 }
 
+function ChatText({ text }: { text: string }) {
+  const parts = text.split(/(\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {parts.map((part, index) => {
+        const marked = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+        const href = marked?.[2] ?? (/^https?:\/\//.test(part) ? part : "");
+        if (!href) return <span key={index}>{part}</span>;
+        let label = marked?.[1] ?? href;
+        if (!marked) {
+          try {
+            label = new URL(href).hostname.replace(/^www\./, "");
+          } catch {
+            label = href;
+          }
+        }
+        return (
+          <a key={index} href={href} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        );
+      })}
+    </>
+  );
+}
+
 const STOCK_TABS: { id: StockTab; label: string }[] = [
   { id: "oversikt", label: "Oversikt" },
   { id: "graf", label: "Graf" },
@@ -257,9 +283,7 @@ export function App() {
   const [instrument, setInstrument] = useState<{ quote: Quote; chart: Point[] } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [listId, setListId] = useState<string | null>(null);
-  const [chat, setChat] = useState<{ role: "you" | "app"; text: string }[]>([
-    { role: "app", text: "Spør om aksjene, nyhetene eller kontoen. Du kan også skrive en endring, for eksempel «kjøpte 2 Kitron til 98»." },
-  ]);
+  const [chat, setChat] = useState<{ role: "you" | "app"; text: string }[]>([]);
   const [askContext, setAskContext] = useState<AskContext | null>(null);
   const [newsSort, setNewsSort] = useState<"time" | "relevance">("time");
   const [rankedNews, setRankedNews] = useState<NewsItem[] | null>(null);
@@ -270,6 +294,8 @@ export function App() {
   const [threads, setThreads] = useState<{ id: string; title: string }[]>([]);
   const [draft, setDraft] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
+  const [chatMenu, setChatMenu] = useState(false);
+  const chatEnd = useRef<HTMLDivElement | null>(null);
   const [dialog, setDialog] = useState<null | { type: string; symbol?: string; name?: string }>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [noteId, setNoteId] = useState<string | null>(null);
@@ -327,6 +353,10 @@ export function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("beholdning-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    chatEnd.current?.scrollIntoView({ block: "end" });
+  }, [chat, chatBusy, view]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -437,10 +467,33 @@ export function App() {
   function startAsk(context: AskContext) {
     setAskContext(context);
     setThreadId(null);
-    setChat([{ role: "app", text: `Ny samtale om ${context.title}. Legg til en kommentar, eller send for å spørre hva dette betyr for kursen og fremtiden.` }]);
+    setChat([]);
     setDraft("");
     setSymbol(null);
     setView("assistent");
+  }
+
+  async function sendChat(message: string) {
+    const text = message.trim() || (askContext ? "Les denne saken og forklar hva den betyr for aksjene mine." : "");
+    if (!text || chatBusy) return;
+    const history = chat;
+    setDraft("");
+    setChat((lines) => [...lines, { role: "you", text }]);
+    setChatBusy(true);
+    try {
+      const data = await api<{ reply: string; threadId: string; threads: { id: string; title: string }[] }>("/api/assistant", {
+        method: "POST",
+        body: JSON.stringify({ message: text, history, context: askContext, threadId }),
+      });
+      setThreadId(data.threadId);
+      setThreads(data.threads);
+      setChat((lines) => [...lines, { role: "app", text: data.reply }]);
+      await load();
+    } catch (err) {
+      setChat((lines) => [...lines, { role: "app", text: err instanceof Error ? err.message : "Kunne ikke svare." }]);
+    } finally {
+      setChatBusy(false);
+    }
   }
 
   async function sortByRelevance(items: NewsItem[]) {
@@ -510,7 +563,7 @@ export function App() {
   const quote = instrument?.quote ?? profile?.quote;
 
   return (
-    <div className="app">
+    <div className={view === "assistent" && !symbol ? "app chat-mode" : "app"}>
       <header className="top">
         <button
           className="brand"
@@ -840,81 +893,102 @@ export function App() {
         ) : null}
 
         {!symbol && view === "assistent" ? (
-          <section className="panel">
-            <div className="panel-h">
-              <h2>Assistent</h2>
+          <section className={chat.length === 0 && !chatBusy ? "gpt empty" : "gpt"}>
+            <aside className={chatMenu ? "gpt-side open" : "gpt-side"}>
+              <div className="gpt-side-top">
+                <button className="gpt-brand" onClick={() => { setView("oversikt"); setChatMenu(false); }}>
+                  Beholdning
+                </button>
+              </div>
               <button
-                className="text-btn"
+                className="gpt-new"
                 onClick={() => {
                   setAskContext(null);
                   setThreadId(null);
-                  setChat([{ role: "app", text: "Ny samtale. Spør om aksjene, nyhetene eller kontoen." }]);
+                  setChat([]);
                   setDraft("");
+                  setChatMenu(false);
                 }}
               >
                 Ny chat
               </button>
-            </div>
-            <div className="panel-b chat">
-              {threads.length > 0 ? (
-                <div className="tabs">
-                  {threads.slice(0, 8).map((thread) => (
-                    <button
-                      key={thread.id}
-                      aria-pressed={thread.id === threadId}
-                      onClick={() => {
-                        api<{ messages: { role: "you" | "app"; text: string }[] }>(`/api/assistant?thread=${encodeURIComponent(thread.id)}`)
-                          .then((data) => {
-                            setThreadId(thread.id);
-                            setAskContext(null);
-                            setChat(data.messages.length ? data.messages : [{ role: "app", text: "Tom samtale." }]);
-                          })
-                          .catch(() => undefined);
-                      }}
-                    >
-                      {thread.title}
+              <p className="gpt-recents">Chatter</p>
+              <div className="gpt-threads">
+                {threads.map((thread) => (
+                  <button
+                    key={thread.id}
+                    className={thread.id === threadId ? "gpt-thread active" : "gpt-thread"}
+                    onClick={() => {
+                      api<{ messages: { role: "you" | "app"; text: string }[] }>(`/api/assistant?thread=${encodeURIComponent(thread.id)}`)
+                        .then((data) => {
+                          setThreadId(thread.id);
+                          setAskContext(null);
+                          setChat(data.messages);
+                          setChatMenu(false);
+                        })
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {thread.title}
+                  </button>
+                ))}
+              </div>
+            </aside>
+            <div className="gpt-main">
+              <div className="gpt-bar">
+                <button className="gpt-menu" aria-label="Meny" onClick={() => setChatMenu((open) => !open)}>
+                  Meny
+                </button>
+                <button className="gpt-back" onClick={() => setView("oversikt")}>
+                  Beholdning
+                </button>
+              </div>
+              <div className="gpt-scroll">
+                {chat.length === 0 ? <p className="gpt-empty">Klar når du er.</p> : null}
+                {askContext ? <p className="gpt-context">{askContext.title}</p> : null}
+                {chat.map((line, index) => (
+                  <div key={index} className={line.role === "you" ? "gpt-row you" : "gpt-row"}>
+                    <div className={line.role === "you" ? "gpt-msg you" : "gpt-msg"}>
+                      <ChatText text={line.text} />
+                    </div>
+                  </div>
+                ))}
+                {chatBusy ? <p className="gpt-wait">Skriver…</p> : null}
+                <div ref={chatEnd} />
+              </div>
+              <form
+                className="gpt-composer"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void sendChat(draft);
+                }}
+              >
+                <textarea
+                  value={draft}
+                  rows={1}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendChat(draft);
+                    }
+                  }}
+                  placeholder="Spør hva som helst"
+                  aria-label="Melding til assistenten"
+                />
+                <button className="gpt-send" disabled={chatBusy || (!draft.trim() && !askContext)} aria-label="Send">
+                  ↑
+                </button>
+              </form>
+              {chat.length === 0 ? (
+                <div className="gpt-suggest">
+                  {["Gi meg de mest relevante artiklene", "Hva har skjedd med aksjene mine?", "Gå dypere i den viktigste saken"].map((prompt) => (
+                    <button key={prompt} type="button" onClick={() => void sendChat(prompt)}>
+                      {prompt}
                     </button>
                   ))}
                 </div>
               ) : null}
-              {askContext ? <p className="ask-context">{askContext.title}</p> : null}
-              <p className="sort-note">Samtalene lagres, og assistenten bruker tidligere chatter, kurser og verdensnyheter.</p>
-              {chat.map((line, index) => (
-                <p key={index} className={line.role === "you" ? "bubble you" : "bubble"}>
-                  {line.text}
-                </p>
-              ))}
-              <form
-                className="chat-form"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  const message = draft.trim() || (askContext ? "Hva betyr dette for kursen og fremtiden?" : "");
-                  if (!message || chatBusy) return;
-                  const history = chat;
-                  setDraft("");
-                  setChat((lines) => [...lines, { role: "you", text: message }]);
-                  setChatBusy(true);
-                  try {
-                    const data = await api<{ reply: string; threadId: string; threads: { id: string; title: string }[] }>("/api/assistant", {
-                      method: "POST",
-                      body: JSON.stringify({ message, history, context: askContext, threadId }),
-                    });
-                    setThreadId(data.threadId);
-                    setThreads(data.threads);
-                    setChat((lines) => [...lines, { role: "app", text: data.reply }]);
-                    await load();
-                  } catch (err) {
-                    setChat((lines) => [...lines, { role: "app", text: err instanceof Error ? err.message : "Kunne ikke svare." }]);
-                  } finally {
-                    setChatBusy(false);
-                  }
-                }}
-              >
-                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={askContext ? "Legg til en kommentar" : "Skriv en melding"} aria-label="Melding til assistenten" />
-                <button className="solid-btn" disabled={chatBusy}>
-                  Send
-                </button>
-              </form>
             </div>
           </section>
         ) : null}

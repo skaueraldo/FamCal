@@ -113,5 +113,8 @@ export function scoreForHoldings(item: NewsItem, holdings: HoldingRow[]): { scor
 
   if (/resultat|kvartal|rapport|kontrakt|oppkjøp|acquisition|utbytte/.test(text)) score += 8;
   score = Math.max(1, Math.min(99, score));
-  return { score, why: reasons[0] ?? "har svak direkte kobling til aksjene du eier" };
+  const subject = holdings.find((holding) => holding.symbol === item.symbol);
+  const subjectWhy = subject ? `du eier ${subject.name}` : "";
+  const ordered = subjectWhy ? [subjectWhy, ...reasons.filter((reason) => reason !== subjectWhy)] : reasons;
+  return { score, why: ordered[0] ?? "har svak direkte kobling til aksjene du eier" };
 }
