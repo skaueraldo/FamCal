@@ -1,6 +1,7 @@
 import { getNews, getOrderBook, getProfile } from "@/lib/market";
 import { json, requireOwner } from "@/lib/owner";
-import { getChart, getQuote, normalizeSymbol } from "@/lib/quotes";
+import { getHoldings, holdingStart } from "@/lib/portfolio";
+import { getChart, getChartBetween, getQuote, normalizeSymbol } from "@/lib/quotes";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,10 @@ export async function GET(request: Request) {
   if (!symbol) return json({ error: "Ugyldig symbol." }, 400);
   try {
     const quote = await getQuote(symbol);
+    const holding = (await getHoldings(owner)).find((row) => row.symbol === symbol);
+    const ownedStart = holdingStart(holding?.bought_on);
     const [chart, news, book, profile] = await Promise.all([
-      getChart(symbol, "max"),
+      ownedStart ? getChartBetween(symbol, ownedStart, Date.now()) : getChart(symbol, "max"),
       getNews(symbol, quote.name).catch(() => []),
       getOrderBook(symbol).catch(() => ({ levels: [], updated: null, source: "Oslo Børs" })),
       getProfile(symbol).catch(() => null),

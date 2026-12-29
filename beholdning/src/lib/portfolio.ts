@@ -7,6 +7,7 @@ export type HoldingRow = {
   name: string;
   quantity: number;
   gav: number;
+  bought_on: string | null;
 };
 
 export type Watchlist = {
@@ -35,16 +36,36 @@ export type Account = {
 };
 
 const USER_HOLDINGS = [
-  { symbol: "DNB.OL", name: "DNB Bank", quantity: 1, gav: 304.8144 },
-  { symbol: "ENDUR.OL", name: "Endúr", quantity: 1, gav: 108.1396 },
-  { symbol: "KIT.OL", name: "Kitron", quantity: 10, gav: 99.1819 },
-  { symbol: "KOG.OL", name: "Kongsberg Gruppen", quantity: 2, gav: 295.1963 },
-  { symbol: "NHY.OL", name: "Norsk Hydro", quantity: 1, gav: 89.8605 },
-  { symbol: "STB.OL", name: "Storebrand", quantity: 2, gav: 179.3818 },
+  { symbol: "DNB.OL", name: "DNB Bank", quantity: 1, gav: 304.8144, boughtOn: "2026-02-20" },
+  { symbol: "ENDUR.OL", name: "Endúr", quantity: 1, gav: 108.1396, boughtOn: "2026-09-02" },
+  { symbol: "KIT.OL", name: "Kitron", quantity: 10, gav: 99.1819, boughtOn: "2026-04-08" },
+  { symbol: "KOG.OL", name: "Kongsberg Gruppen", quantity: 2, gav: 295.1963, boughtOn: "2025-10-24" },
+  { symbol: "NHY.OL", name: "Norsk Hydro", quantity: 1, gav: 89.8605, boughtOn: "2026-03-09" },
+  { symbol: "STB.OL", name: "Storebrand", quantity: 2, gav: 179.3818, boughtOn: "2026-02-25" },
 ];
+
+export function holdingStart(boughtOn: string | null | undefined): number | null {
+  if (!boughtOn) return null;
+  const time = Date.parse(`${boughtOn}T00:00:00+01:00`);
+  return Number.isFinite(time) ? time : null;
+}
+
+export function firstHoldingStart(holdings: HoldingRow[]): number | null {
+  const starts = holdings.map((h) => holdingStart(h.bought_on)).filter((value): value is number => value != null);
+  return starts.length ? Math.min(...starts) : null;
+}
 
 function n(value: unknown): number {
   return typeof value === "number" ? value : Number(value);
+}
+
+function day(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
 }
 
 export async function ensureAccount(owner: string): Promise<Account> {
@@ -62,6 +83,10 @@ export async function ensureAccount(owner: string): Promise<Account> {
     };
     if (account.seed_version < 2) {
       await replaceSampleIfUntouched(owner);
+      return ensureAccount(owner);
+    }
+    if (account.seed_version < 4) {
+      await applyPurchaseDates(owner);
       return ensureAccount(owner);
     }
     return account;
@@ -86,12 +111,22 @@ async function replaceSampleIfUntouched(owner: string): Promise<void> {
   await sql("update accounts set seed_version = 2 where owner = $1", [owner]);
 }
 
+async function applyPurchaseDates(owner: string): Promise<void> {
+  for (const holding of USER_HOLDINGS) {
+    await sql(
+      "update holdings set bought_on = $3 where owner = $1 and symbol = $2",
+      [owner, holding.symbol, holding.boughtOn],
+    );
+  }
+  await sql("update accounts set seed_version = 4 where owner = $1", [owner]);
+}
+
 async function seedUserPortfolio(owner: string): Promise<void> {
-  await sql("update accounts set cash = $2, seeded = false, seed_version = 2 where owner = $1", [owner, 4871]);
+  await sql("update accounts set cash = $2, seeded = false, seed_version = 4 where owner = $1", [owner, 4871]);
   for (const h of USER_HOLDINGS) {
     await sql(
-      "insert into holdings (owner, symbol, name, quantity, gav) values ($1, $2, $3, $4, $5)",
-      [owner, h.symbol, h.name, h.quantity, h.gav],
+      "insert into holdings (owner, symbol, name, quantity, gav, bought_on) values ($1, $2, $3, $4, $5, $6)",
+      [owner, h.symbol, h.name, h.quantity, h.gav, h.boughtOn],
     );
     await sql(
       "insert into transactions (id, owner, kind, symbol, name, quantity, price, amount) values ($1,$2,'open',$3,$4,$5,$6,$7)",
@@ -104,10 +139,15 @@ async function seedUserPortfolio(owner: string): Promise<void> {
 
 export async function getHoldings(owner: string): Promise<HoldingRow[]> {
   const rows = await sql<HoldingRow>(
-    "select symbol, name, quantity, gav from holdings where owner = $1 order by name",
+    "select symbol, name, quantity, gav, bought_on from holdings where owner = $1 order by name",
     [owner],
   );
-  return rows.map((r) => ({ ...r, quantity: n(r.quantity), gav: n(r.gav) }));
+  return rows.map((r) => ({
+    ...r,
+    quantity: n(r.quantity),
+    gav: n(r.gav),
+    bought_on: day(r.bought_on),
+  }));
 }
 
 export async function getWatchlists(owner: string): Promise<Watchlist[]> {
@@ -364,6 +404,8 @@ export async function portfolioHistory(owner: string, period: string) {
   if (holdings.length === 0) {
     return { points: [] as { t: number; v: number }[], cash: account.cash };
   }
+  const since = period === "max" ? firstHoldingStart(holdings) : null;
+  if (since) return portfolioHistoryBetween(owner, since, Date.now());
   const charts = await Promise.all(holdings.map((h) => getChart(h.symbol, period).catch(() => [])));
   const maps = charts.map((points) => {
     const m = new Map<number, number>();

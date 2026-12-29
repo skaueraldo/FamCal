@@ -13,6 +13,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-29",
     items: [
       {
+        en: "Beholdning shows when each stock was bought, and Maks starts at the first purchase.",
+        no: "Beholdning viser når hver aksje ble kjøpt, og Maks starter ved første kjøp.",
+      },
+      {
         en: "Beholdning shows company logos, news, and stock pages with charts you can drag across dates.",
         no: "Beholdning viser selskapslogoer, nyheter og aksjesider med grafer du kan dra over datoer.",
       },

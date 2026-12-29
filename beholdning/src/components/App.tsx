@@ -20,7 +20,7 @@ type Quote = {
   volume: number | null;
 };
 
-type Holding = { symbol: string; name: string; quantity: number; gav: number };
+type Holding = { symbol: string; name: string; quantity: number; gav: number; bought_on: string | null };
 type Watchlist = { id: string; name: string; items: { symbol: string; name: string }[] };
 type Txn = {
   id: string;
@@ -110,7 +110,7 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "1y", label: "1 år" },
   { id: "3y", label: "3 år" },
   { id: "5y", label: "5 år" },
-  { id: "max", label: "Alt" },
+  { id: "max", label: "Maks" },
 ];
 
 const NAV: { id: View; label: string }[] = [
@@ -143,7 +143,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-function periodStart(period: Period): number {
+function periodStart(period: Period, since = 0): number {
   const now = Date.now();
   const day = 86_400_000;
   if (period === "1d") return now - day;
@@ -155,7 +155,25 @@ function periodStart(period: Period): number {
   if (period === "1y") return now - 366 * day;
   if (period === "3y") return now - 3 * 366 * day;
   if (period === "5y") return now - 5 * 366 * day;
-  return 0;
+  return since;
+}
+
+function boughtLabel(value: string | null | undefined) {
+  if (!value) return null;
+  return new Intl.DateTimeFormat("nb-NO", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${value}T12:00:00`));
+}
+
+function heldFor(value: string | null | undefined) {
+  if (!value) return null;
+  const start = new Date(`${value}T12:00:00`);
+  const now = new Date();
+  let months = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+  if (now.getDate() < start.getDate()) months -= 1;
+  if (months < 1) return "under en måned";
+  if (months < 12) return `${months} md`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return rest ? `${years} år ${rest} md` : `${years} år`;
 }
 
 function Logo({ symbol, name }: { symbol: string; name: string }) {
@@ -327,7 +345,11 @@ export function App() {
   const day = rows.reduce((sum, r) => sum + r.day, 0);
   const dayPct = equity - day ? (day / (equity - day)) * 100 : 0;
   const index = state?.quotes["OSEBX.OL"];
-  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period) || (brush[0]?.t ?? 0));
+  const firstBought = Math.min(
+    ...rows.map((row) => (row.bought_on ? Date.parse(`${row.bought_on}T00:00:00+01:00`) : Number.POSITIVE_INFINITY)),
+  );
+  const since = Number.isFinite(firstBought) ? firstBought : 0;
+  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period, since) || (brush[0]?.t ?? 0));
   const brushTo = range?.to ?? (brush[brush.length - 1]?.t ?? Date.now());
 
   function openSymbol(next: string) {
@@ -349,20 +371,20 @@ export function App() {
   const visibleNews = useMemo(() => {
     if (!symbol) return news;
     if (!profile) return [];
-    const start = range?.from ?? periodStart(period);
+    const start = range?.from ?? periodStart(period, since);
     const end = range?.to ?? Date.now() + 60_000;
     return profile.news.filter((item) => item.published >= start && item.published <= end);
-  }, [symbol, profile, news, period, range]);
+  }, [symbol, profile, news, period, range, since]);
 
   const visibleTx = useMemo(() => {
     if (!state) return [];
-    const start = range?.from ?? periodStart(period);
+    const start = range?.from ?? periodStart(period, since);
     const end = range?.to ?? Date.now() + 60_000;
     return state.transactions.filter((tx) => {
       const t = new Date(tx.created_at).getTime();
       return t >= start && t <= end;
     });
-  }, [state, period, range]);
+  }, [state, period, range, since]);
 
   if (!state) {
     return (
@@ -872,6 +894,7 @@ function HoldingsTable({
                   <strong>{row.name}</strong>
                   <small>
                     {qty(row.quantity)} stk · {money(row.last)}
+                    {row.bought_on ? ` · kjøpt ${boughtLabel(row.bought_on)}` : ""}
                   </small>
                 </span>
               </span>
@@ -908,7 +931,10 @@ function HoldingsTable({
                     <Logo symbol={row.symbol} name={row.name} />
                     <div className="namecell">
                       <strong>{row.name}</strong>
-                      <small>{row.symbol}</small>
+                      <small>
+                        {row.symbol}
+                        {row.bought_on ? ` · kjøpt ${boughtLabel(row.bought_on)} · ${heldFor(row.bought_on)}` : ""}
+                      </small>
                     </div>
                   </div>
                 </td>
@@ -1055,7 +1081,8 @@ function Instrument({
   onUnwatch: () => Promise<void>;
 }) {
   const [pick, setPick] = useState(false);
-  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period) || (brush[0]?.t ?? 0));
+  const ownedSince = holding?.bought_on ? Date.parse(`${holding.bought_on}T00:00:00+01:00`) : 0;
+  const brushFrom = range?.from ?? Math.max(brush[0]?.t ?? 0, periodStart(period, ownedSince) || (brush[0]?.t ?? 0));
   const brushTo = range?.to ?? brush[brush.length - 1]?.t ?? Date.now();
   const keys = profile?.keys;
   const analyst = profile?.analyst;
@@ -1135,6 +1162,8 @@ function Instrument({
               {holding ? (
                 <>
                   <div className="key"><span>Du eier</span><strong>{qty(holding.quantity)} · GAV {money(holding.gav)}</strong></div>
+                  <div className="key"><span>Kjøpt</span><strong>{boughtLabel(holding.bought_on) ?? "–"}</strong></div>
+                  <div className="key"><span>Eid</span><strong>{heldFor(holding.bought_on) ?? "–"}</strong></div>
                   <div className="key"><span>Avkastning</span><strong className={tone(holding.pnl)}>{signedMoney(holding.pnl, hide)} ({pct(holding.pnlPct)})</strong></div>
                 </>
               ) : null}

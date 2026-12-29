@@ -1,6 +1,6 @@
 import { filterNews, getNews } from "@/lib/market";
 import { json, requireOwner } from "@/lib/owner";
-import { getHoldings, getWatchlists } from "@/lib/portfolio";
+import { firstHoldingStart, getHoldings, getWatchlists } from "@/lib/portfolio";
 import { getQuote, normalizeSymbol } from "@/lib/quotes";
 
 export const runtime = "nodejs";
@@ -37,10 +37,11 @@ export async function GET(request: Request) {
     }),
   );
   const seen = new Set<string>();
+  const since = period === "max" ? firstHoldingStart(holdings) : null;
   const items = filterNews(
     batches.flat().sort((a, b) => b.published - a.published),
     period,
-    Number.isFinite(from) && from > 0 ? from : undefined,
+    Number.isFinite(from) && from > 0 ? from : since ?? undefined,
     Number.isFinite(to) && to > 0 ? to : undefined,
   ).filter((item) => {
     if (seen.has(item.id)) return false;
